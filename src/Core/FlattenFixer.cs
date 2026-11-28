@@ -13,6 +13,9 @@ namespace PPTUOS
         public int SlidesReplaced;
         public int SlidesKept;
         public int MediaAdded;
+        public int MediaKept;          // 保留在页面上的音频/视频对象数
+        public int LinksKept;          // 转成透明热区的超链接数
+        public int InteractiveSkipped; // 因位于组合内而未能保留的音频/视频数
         public readonly List<string> Warnings = new List<string>();
     }
 
@@ -89,6 +92,49 @@ namespace PPTUOS
                     spTree = new XElement(Ox.P + "spTree");
                     cSld.Add(spTree);
                 }
+                // 先找出要保留的“交互内容”：音频/视频对象（保留原图标，点击可播放）
+                // 与带超链接的形状（按原位置生成透明热区，点击仍可跳转）。
+                List<XElement> keepMedia = new List<XElement>();
+                List<XElement> hotspots = new List<XElement>();
+                int mediaKept = 0, linksKept = 0, skipped = 0;
+                foreach (XElement child in spTree.Elements())
+                {
+                    string ln = child.Name.LocalName;
+                    if (ln == "nvGrpSpPr" || ln == "grpSpPr") continue;
+                    if (ln == "pic" && IsMediaObject(child))
+                    {
+                        keepMedia.Add(new XElement(child));
+                        mediaKept++;
+                        continue;
+                    }
+                    if (ln == "grpSp")
+                    {
+                        foreach (XElement d in child.Descendants())
+                            if (d.Name.LocalName == "audioFile" || d.Name.LocalName == "videoFile") { skipped++; break; }
+                        continue;
+                    }
+                    XElement xfrm = FirstOwnXfrm(child);
+                    if (xfrm == null) continue;
+                    List<XElement> links = new List<XElement>();
+                    foreach (XElement h in child.Descendants())
+                    {
+                        if (h.Name.LocalName != "hlinkClick") continue;
+                        if (h.Attribute(Ox.R + "id") == null && h.Attribute("action") == null) continue;
+                        bool dup = false;
+                        foreach (XElement l in links)
+                        {
+                            if ((string)l.Attribute(Ox.R + "id") == (string)h.Attribute(Ox.R + "id") &&
+                                (string)l.Attribute("action") == (string)h.Attribute("action")) { dup = true; break; }
+                        }
+                        if (!dup) links.Add(h);
+                    }
+                    foreach (XElement l in links)
+                    {
+                        hotspots.Add(CreateHotspot(xfrm, l, "PPTUOS 链接热区"));
+                        linksKept++;
+                    }
+                }
+
                 List<XElement> keep = new List<XElement>();
                 foreach (XElement child in spTree.Elements())
                 {
@@ -115,6 +161,22 @@ namespace PPTUOS
                         new XElement(Ox.A + "prstGeom", new XAttribute("prst", "rect"), new XElement(Ox.A + "avLst"))));
                 spTree.Add(pic);
 
+                // 把保留的音频/视频与超链接热区叠在整页图片之上（热区放最后，确保点击命中）
+                int nextShapeId = 3;
+                foreach (XElement e in keepMedia)
+                {
+                    XElement cnv = e.Descendants().FirstOrDefault(x => x.Name.LocalName == "cNvPr");
+                    if (cnv != null) cnv.SetAttributeValue("id", (nextShapeId++).ToString(CultureInfo.InvariantCulture));
+                    foreach (XElement ph in e.Descendants().Where(x => x.Name.LocalName == "ph").ToList()) ph.Remove();
+                    spTree.Add(e);
+                }
+                foreach (XElement h in hotspots)
+                {
+                    XElement cnv = h.Descendants().FirstOrDefault(x => x.Name.LocalName == "cNvPr");
+                    if (cnv != null) cnv.SetAttributeValue("id", (nextShapeId++).ToString(CultureInfo.InvariantCulture));
+                    spTree.Add(h);
+                }
+
                 // 删除动画/切换（引用的形状已不存在，保留会导致 PowerPoint 提示修复）
                 List<XElement> removeRoot = new List<XElement>();
                 foreach (XElement child in doc.Root.Elements())
@@ -136,12 +198,68 @@ namespace PPTUOS
 
                 pkg.SetText(slidePart, Ox.ToXmlString(doc));
                 stats.SlidesReplaced++;
+                stats.MediaKept += mediaKept;
+                stats.LinksKept += linksKept;
+                stats.InteractiveSkipped += skipped;
+                if (skipped > 0)
+                    stats.Warnings.Add("第 " + (i + 1) + " 页有 " + skipped + " 个音频/视频位于组合形状内，未能保留（组合已被整页图片覆盖）。");
 
                 if (progress != null)
                     progress(new ProgressInfo(60 + (i + 1) * 35 / Math.Max(1, count), "重建",
                         "已固化第 " + (i + 1) + "/" + count + " 页"));
             }
             return stats;
+        }
+
+        /// <summary>判断 p:pic 是否是音频/视频对象（nvPr 下含 a:audioFile / a:videoFile）。</summary>
+        private static bool IsMediaObject(XElement pic)
+        {
+            foreach (XElement d in pic.Descendants())
+            {
+                string ln = d.Name.LocalName;
+                if (ln == "audioFile" || ln == "videoFile") return true;
+            }
+            return false;
+        }
+
+        /// <summary>取形状自身的 a:xfrm（同时含 off/ext，可定位）；组合形状的 xfrm 只有 chOff/chExt，返回 null。</summary>
+        private static XElement FirstOwnXfrm(XElement shape)
+        {
+            foreach (XElement e in shape.Descendants())
+            {
+                if (e.Name.LocalName != "xfrm") continue;
+                if (e.Element(Ox.A + "off") != null && e.Element(Ox.A + "ext") != null) return e;
+            }
+            return null;
+        }
+
+        /// <summary>生成一个覆盖原形状位置、完全透明的矩形热区，继承原超链接（r:id / action）。</summary>
+        private static XElement CreateHotspot(XElement xfrm, XElement link, string name)
+        {
+            XElement off = xfrm.Element(Ox.A + "off");
+            XElement ext = xfrm.Element(Ox.A + "ext");
+            XElement h = new XElement(Ox.A + "hlinkClick");
+            foreach (XAttribute a in link.Attributes())
+            {
+                if (a.IsNamespaceDeclaration) continue;
+                h.SetAttributeValue(a.Name, a.Value);
+            }
+            return new XElement(Ox.P + "sp",
+                new XElement(Ox.P + "nvSpPr",
+                    new XElement(Ox.P + "cNvPr", new XAttribute("id", "0"), new XAttribute("name", name), h),
+                    new XElement(Ox.P + "cNvSpPr"),
+                    new XElement(Ox.P + "nvPr")),
+                new XElement(Ox.P + "spPr",
+                    new XElement(Ox.A + "xfrm",
+                        new XElement(Ox.A + "off", off.Attributes()),
+                        new XElement(Ox.A + "ext", ext.Attributes())),
+                    new XElement(Ox.A + "prstGeom", new XAttribute("prst", "rect"), new XElement(Ox.A + "avLst")),
+                    new XElement(Ox.A + "noFill"),
+                    new XElement(Ox.A + "ln", new XElement(Ox.A + "noFill"))),
+                new XElement(Ox.P + "txBody",
+                    new XElement(Ox.A + "bodyPr"),
+                    new XElement(Ox.A + "lstStyle"),
+                    new XElement(Ox.A + "p")));
         }
 
         private static string NextMediaName(Package pkg, string wanted)

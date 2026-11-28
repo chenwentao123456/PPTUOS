@@ -166,12 +166,17 @@ RESULT	fail	D:\uos\老模板_UOS.pptx	老模板.pptx	PowerPoint 自动化调用�
 2. `FlattenFixer` 重建每页 slide XML：只保留 `nvGrpSpPr`、`grpSpPr` 和一个铺满页面的
    `p:pic`（`off=(0,0)`，`ext=` 页面尺寸），删除原有形状、动画与切换；图片写
    `ppt\media\pptuos_slideN.png`，slide 的 `.rels` 新增关系，`[Content_Types].xml` 补图片声明。
+   同时保留两类交互内容：(a) 音频/视频 `p:pic` 原样留在原位置（仍显示原图标，放映时点击播放）；
+   (b) 带超链接的形状按原 `a:xfrm` 生成透明矩形热区（`a:noFill` + 原 `a:hlinkClick`），
+   所以放映时点击原文字/图形区域仍能跳转。
 3. 对主题/母版/版式再做一遍纯字体重映射（含 `a:buFont`），避免 UOS 打开时弹“字体缺失”。
 4. 默认把源文件复制一份 `原名_原始可编辑.pptx` 供后续修改（`--no-backup` 关闭）；
    `--pdf` 时再 `SaveAs(...,32)` 导出 PDF。
 
 取舍：版式与 Windows 上**完全一致**（同一渲染引擎），但每页是图片——不能改字、不能检索、
-体积大、需要 Office。渲染失败的页会保留原内容并在报告里给出警告（不会静默丢页）。
+体积大、需要 Office。音频/视频只保留“点击播放”，自动播放与动画依赖已移除的动画时间轴，
+不会保留；组合形状内部的音视频对象也不会保留（会给出警告）。需要完整交互时用「字体映射」。
+渲染失败的页会保留原内容并在报告里给出警告（不会静默丢页）。
 
 **关于 WPS：** 程序也会尝试用本机的 WPS 演示（自动化 ProgID 依次探测 `KWPP.Application`、
 `WPP.Application`、`Kingsoft.Presentation` 等）逐页导出图片。WPS 各版本导出能力不一：

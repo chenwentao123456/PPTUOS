@@ -15,9 +15,9 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyCulture("")]
 
 // 与 Engine.Version 保持一致；Windows 的“文件版本”只认四段数字。
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
-[assembly: AssemblyInformationalVersion("1.0.2")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
+[assembly: AssemblyInformationalVersion("1.0.3")]
 
 [assembly: ComVisible(false)]
 [assembly: Guid("6f2c1b7e-8a49-4d2f-9b71-3c5a0d8e6f21")]

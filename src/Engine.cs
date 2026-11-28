@@ -13,7 +13,7 @@ namespace PPTUOS
     /// </summary>
     public static class Engine
     {
-        public const string Version = "1.0.2";
+        public const string Version = "1.0.3";
 
         // ---------------------------------------------------------------- 环境
 
@@ -182,6 +182,13 @@ namespace PPTUOS
             r.Report.OutputBytes = new FileInfo(outPath).Length;
             r.Report.Notes.Add("排版固化版：每页是一张整页图片，UOS 上打开时字体、行距、位置与 Windows 完全一致；" +
                                "页面内容不可再编辑，如需修改请用备份的可编辑副本。");
+            if (fs.MediaKept > 0)
+                r.Report.Notes.Add("已保留 " + fs.MediaKept + " 个音频/视频对象：在页面上保留原图标，放映时点击即可播放；" +
+                                   "原来的“自动播放/动画”不会保留（那部分依赖已删掉的动画时间轴）。");
+            if (fs.LinksKept > 0)
+                r.Report.Notes.Add("已保留 " + fs.LinksKept + " 个超链接：在原来的位置放了透明点击热区，放映时点击即可跳转（文字本身已是图片）。");
+            if (fs.MediaKept + fs.LinksKept > 0)
+                r.Report.Notes.Add("如需要完全可编辑的文字与动画，请改用「字体映射」模式并保留原始可编辑副本。");
             if (rs.Applied.Count > 0)
                 r.Report.Notes.Add("已把主题/版式中残留的 Windows 字体名替换为 UOS 可用字体（" + rs.Applied.Count +
                                    " 种），避免 UOS 打开时弹出字体缺失提示。");
@@ -486,6 +493,8 @@ namespace PPTUOS
             rep.SlideSize = scan.SlideSize;
             rep.FixedLineSpacing = scan.FixedLineSpacing;
             rep.AutoFitCount = scan.AutoFitCount;
+            rep.MediaObjects = scan.MediaObjects;
+            rep.Hyperlinks = scan.Hyperlinks;
             rep.UosFontListSource = cat.UosFontsSource;
             rep.Notes.Clear();
             foreach (string n in scan.Notes) rep.Notes.Add(n);

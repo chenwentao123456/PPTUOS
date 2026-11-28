@@ -103,6 +103,8 @@ namespace PPTUOS
         public int SlidesFallback;
         public int FixedLineSpacing;            // 扫描到的固定磅值行距处数（串行风险）
         public int AutoFitCount;                // 扫描到的自动调整文本框处数（错位风险）
+        public int MediaObjects;                // 扫描到的音频/视频对象数（排版固化会保留图标与点击播放）
+        public int Hyperlinks;                  // 扫描到的超链接处数（排版固化为透明热区）
         public long OutputBytes;
         public string SlideSize = "";           // "16:9 (13.333in x 7.5in)"
         public string OfficeHost = "";          // "PowerPoint 16.0" / "WPS" / ""
@@ -124,6 +126,8 @@ namespace PPTUOS
             if (!string.IsNullOrEmpty(OfficeHost)) sb.AppendLine("渲染引擎：" + OfficeHost);
             if (!string.IsNullOrEmpty(SlideSize)) sb.AppendLine("页面：" + SlideSize);
             if (SlidesTotal > 0) sb.AppendLine("页数：" + SlidesTotal);
+            if (MediaObjects > 0 || Hyperlinks > 0)
+                sb.AppendLine("音频/视频：" + MediaObjects + " 个    超链接：" + Hyperlinks + " 处");
             sb.AppendLine("字体种类：" + Fonts.Count + "    高风险字体：" + HighRiskCount);
             sb.AppendLine();
 
@@ -220,7 +224,10 @@ namespace PPTUOS
             if (!string.IsNullOrEmpty(OfficeHost)) sb.AppendLine("<b>渲染引擎：</b>" + HtmlEscape(OfficeHost) + "<br>");
             if (!string.IsNullOrEmpty(SlideSize)) sb.AppendLine("<b>页面：</b>" + HtmlEscape(SlideSize) + "<br>");
             sb.AppendLine("<b>页数：</b>" + SlidesTotal + "　<b>字体种类：</b>" + Fonts.Count +
-                          "　<b>高风险：</b>" + HighRiskCount + "</p>");
+                          "　<b>高风险：</b>" + HighRiskCount +
+                          (MediaObjects > 0 || Hyperlinks > 0
+                              ? "　<b>音频/视频：</b>" + MediaObjects + "　<b>超链接：</b>" + Hyperlinks
+                              : "") + "</p>");
 
             if (Fonts.Count > 0)
             {

@@ -65,6 +65,11 @@ One deck, four strategies: **Diagnose** first, then choose between pixel-perfect
 > [!TIP]
 > When in doubt, do both: an image-based version for presenting and a remapped version for editing.
 
+> [!NOTE]
+> **Audio, video and hyperlinks survive**: Flatten keeps audio/video objects in place (original icon,
+> click to play) and turns hyperlinks into invisible click hotspots at the same positions, so they still
+> work in slideshow. Only autoplay/animation is dropped. Use **Remap** if you need editable text or animation.
+
 ---
 
 ## 🖼️ Screenshots

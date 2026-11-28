@@ -19,6 +19,8 @@ namespace PPTUOS
         public string SlideSize = "";
         public int FixedLineSpacing;
         public int AutoFitCount;
+        public int MediaObjects;   // 音频/视频对象数（slide 内 a:audioFile / a:videoFile）
+        public int Hyperlinks;     // 超链接处数（slide 内 a:hlinkClick）
         public int PartsScanned;
         public readonly List<string> Notes = new List<string>();
 
@@ -105,6 +107,12 @@ namespace PPTUOS
                     name.StartsWith("ppt/slideMasters/", StringComparison.OrdinalIgnoreCase) ||
                     name.StartsWith("ppt/notesSlides/", StringComparison.OrdinalIgnoreCase))
                     r.AutoFitCount += Ox.CountElements(doc, "spAutoFit");
+
+                if (isSlide)
+                {
+                    r.MediaObjects += CountLocalName(doc, "audioFile") + CountLocalName(doc, "videoFile");
+                    r.Hyperlinks += CountLocalName(doc, "hlinkClick");
+                }
 
                 string defaultStyleCheck = isPresentation ? "默认文本样式" : null;
 
@@ -197,6 +205,12 @@ namespace PPTUOS
             if (r.AutoFitCount > 0)
                 r.Notes.Add("检测到 " + r.AutoFitCount + " 处“根据文字调整形状大小”（spAutoFit）。UOS 上字体度量不同会导致文本框被撑大/缩小，"
                             + "产生错位，建议用「字体映射」模式锁定为不自动调整。");
+            if (r.MediaObjects > 0)
+                r.Notes.Add("检测到 " + r.MediaObjects + " 个音频/视频对象：排版固化会保留它们在页面上的原图标与点击播放能力（自动播放/动画不保留）；"
+                            + "如需完全可编辑，请用「字体映射」。");
+            if (r.Hyperlinks > 0)
+                r.Notes.Add("检测到 " + r.Hyperlinks + " 处超链接：排版固化会在原来的位置生成透明点击热区（放映时点击仍可跳转），"
+                            + "文字本身变成图片；如需文字可编辑，请用「字体映射」。");
             foreach (FontUsage fu in r.Fonts)
             {
                 if (fu.InTheme && !fu.AvailableOnUos)
@@ -214,6 +228,14 @@ namespace PPTUOS
             for (XElement p = e.Parent; p != null; p = p.Parent)
                 if (p.Name.LocalName == localName) return true;
             return false;
+        }
+
+        private static int CountLocalName(XDocument doc, string localName)
+        {
+            int n = 0;
+            foreach (XElement e in doc.Descendants())
+                if (e.Name.LocalName == localName) n++;
+            return n;
         }
 
         public static Dictionary<string, string> ReadRelationships(Package pkg, string relsPart)
