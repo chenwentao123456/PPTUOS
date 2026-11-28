@@ -23,7 +23,7 @@ Render with PowerPoint / WPS or rewrite the OOXML: fixes wrong fonts, broken lin
 
 <p>
   <a href="https://chenwentao123456.github.io/PPTUOS/">🌐 Landing Page</a> ·
-  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ Download v1.0.5</a> ·
+  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ Download v1.0.6</a> ·
   <a href="docs/使用说明.md">📖 User Guide (中文)</a> ·
   <a href="docs/README.md">🧰 Technical Docs</a> ·
   <a href="README.md">🇨🇳 中文</a>
@@ -51,9 +51,9 @@ So when the same deck is opened on UOS: fonts get substituted → glyph widths a
 
 ---
 
-## 🧭 Four modes
+## 🧭 Five modes
 
-One deck, four strategies: **Diagnose** first, then choose between pixel-perfect (one image per slide, not editable) and pure-XML rewrites that stay editable — or ship the actual font files with an install script.
+One deck, five strategies: **Diagnose** first, then choose between pixel-perfect (one image per slide, not editable) and pure-XML rewrites that stay editable — or ship the actual font files with an install script.
 
 | | Mode | Editable | Requires | Best for |
 | :--: | :-- | :-- | :-- | :-- |
@@ -61,9 +61,15 @@ One deck, four strategies: **Diagnose** first, then choose between pixel-perfect
 | 🖼️ | **Flatten** | No | PowerPoint / WPS Presentation | Reports, bids, handouts — must look identical |
 | ✏️ | **Remap** | Yes | none (pure OOXML) | You still need to edit on UOS |
 | 📦 | **Font pack** | Yes | none | Bring the fonts along and keep the original look |
+| 🔐 | **Font embed** | Yes | PowerPoint (writes fonts in) | Show it on a machine without the fonts, still editable |
 
 > [!TIP]
 > When in doubt, do both: an image-based version for presenting and a remapped version for editing.
+
+> [!NOTE]
+> **New in 1.0.6 — Font embed**: PowerPoint writes the used fonts into the deck (standard OOXML `p:embeddedFontLst`), so it displays correctly without installing them, and text stays editable.
+> PowerPoint only allows a subset of fonts (Segoe/YaHei/DengXian/Cambria…); SimSun, Calibri, Arial and Times New Roman are refused. Enable the fallback to remap those to UOS fonts.
+> WPS / LibreOffice on UOS support embedded fonts only partially — if glyphs are still missing, use **Font pack**.
 
 > [!NOTE]
 > **Audio, video, hyperlinks, transitions and animations survive**: Flatten keeps audio/video objects in place
@@ -115,6 +121,9 @@ PPTUOS-cli.exe --cli --mode remap --single-family deck.pptx
 # Font pack
 PPTUOS-cli.exe --cli --mode fontpack --all-fonts deck.pptx
 
+# Font embed (writes fonts into the pptx; --embed-remap for the rest)
+PPTUOS-cli.exe --cli --mode embed --embed-remap deck.pptx
+
 # Batch + diagnose
 PPTUOS-cli.exe --cli --mode diagnose --out D:\reports .\decks\
 
@@ -159,7 +168,7 @@ PPTUOS/
 
 ## ✅ Quality & testing
 
-- **16 / 16** — end-to-end QA: 4 sample decks × 4 modes (`test/qa.ps1`, automated)
+- **24 / 24** — end-to-end QA: 6 sample decks × 4 modes (`test/qa.ps1`, automated)
 - **MAD < 2.0** — flattened output re-rendered and diffed against the original, page by page (native resolution)
 - **0 leftover missing fonts** — flattened / remapped outputs contain no missing Windows font names
 - **SELFTEST PASS** — `--selftest` covers diagnose, remap, flatten and structural re-validation on 4 samples

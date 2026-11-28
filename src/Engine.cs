@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -15,7 +15,7 @@ namespace PPTUOS
     /// </summary>
     public static class Engine
     {
-        public const string Version = "1.0.5";
+        public const string Version = "1.0.6";
 
         // ---------------------------------------------------------------- 环境
 
@@ -117,6 +117,9 @@ namespace PPTUOS
                             break;
                         case FixMode.FontPack:
                             RunFontPack(pkg, opt, outDir, outPath, baseName, scan, r, progress, isCancelled);
+                            break;
+                        case FixMode.EmbedFonts:
+                            RunEmbed(filePath, opt, outPath, scan, cat, r, progress, isCancelled);
                             break;
                         default:
                             throw new InvalidOperationException("未知模式：" + opt.Mode);
@@ -286,6 +289,109 @@ namespace PPTUOS
             r.Report.Notes.Add("不同字体字形宽度仍有细微差异，建议在 UOS 的 WPS/LibreOffice 上抽页检查；" +
                                "要求像素级一致请用「排版固化」。");
             r.Success = true;
+        }
+
+        // ---------------------------------------------------------------- 字体嵌入
+
+        private static void RunEmbed(string source, FixOptions opt, string outPath, ScanResult scan, FontCatalog cat,
+                                     FileResult r, Action<ProgressInfo> progress, Func<bool> isCancelled)
+        {
+            Report(progress, 3, "嵌入", "正在让 PowerPoint 把字体写进 PPT（窗口会短暂出现，请勿关闭）…");
+            FontEmbedResult fe = OfficeCom.EmbedFonts(source, outPath, delegate (int pct)
+            {
+                Report(progress, pct, "嵌入", "正在写入嵌入字体…");
+            }, isCancelled);
+            foreach (string w in fe.Warnings) r.Warnings.Add(w);
+            if (!string.IsNullOrEmpty(fe.Host)) r.Report.OfficeHost = fe.Host;
+            if (isCancelled != null && isCancelled()) throw new OperationCanceledException();
+
+            List<string> embedded = ReadEmbeddedFontTypes(outPath);
+            r.Report.EmbeddedFonts.AddRange(embedded);
+            r.OutputPath = outPath;
+
+            List<string> notEmbedded = new List<string>();
+            foreach (FontUsage f in scan.Fonts)
+            {
+                string name = (f.Typeface ?? "").Trim();
+                if (name.Length == 0) continue;
+                if (name.StartsWith("+", StringComparison.Ordinal)) continue;
+                if (ContainsFace(embedded, name)) continue;
+                if (ContainsFace(notEmbedded, name)) continue;
+                notEmbedded.Add(name);
+            }
+
+            if (notEmbedded.Count > 0 && opt.EmbedFallbackRemap)
+            {
+                Report(progress, 62, "映射", "正在把 PowerPoint 不允许嵌入的 " + notEmbedded.Count + " 种字体映射为 UOS 可用字体…");
+                Package outpkg = Package.Open(outPath);
+                try
+                {
+                    RemapStats rs = RemapFixer.Apply(outpkg, cat, opt, scan, null, isCancelled, notEmbedded);
+                    foreach (KeyValuePair<string, string> kv in rs.Applied)
+                        r.Report.AppliedMappings[kv.Key] = kv.Value;
+                    outpkg.Save(outPath);
+                }
+                finally { outpkg.Dispose(); }
+                r.Report.Notes.Add("已把 PowerPoint 不允许嵌入的 " + notEmbedded.Count +
+                                   " 种字体替换为 UOS 可用字体（" + string.Join("、", notEmbedded.ToArray()) + "）。");
+            }
+            else if (notEmbedded.Count > 0)
+            {
+                r.Report.NotEmbeddedFonts.AddRange(notEmbedded);
+                r.Warnings.Add("以下字体 PowerPoint 不允许嵌入（字体授权名单限制），UOS 上仍可能缺字或变形：" +
+                               string.Join("、", notEmbedded.ToArray()) +
+                               "。可勾选「无法嵌入的字体自动映射为 UOS 字体」或改用「字体随行包」。");
+            }
+
+            if (embedded.Count == 0)
+                r.Warnings.Add("PowerPoint 没有嵌入任何字体（可能该文件只用了不允许嵌入的字体，或文件是 WPS 另存的）。");
+
+            Report(progress, 92, "完成", "正在校验产物…");
+            long bytes = File.Exists(outPath) ? new FileInfo(outPath).Length : 0;
+            r.Report.OutputBytes = bytes;
+            r.Success = true;
+            r.Report.Notes.Add("字体嵌入版：字体已写进 PPT 内部（标准 OOXML p:embeddedFontLst），文字保持可编辑；" +
+                               "对应电脑无需安装这些字体即可显示。");
+            r.Report.Notes.Add("注意：PowerPoint 只允许嵌入部分字体（实测 微软雅黑/等线/黑体/楷体/仿宋/Cambria/Consolas 等可嵌入，" +
+                               "宋体/Calibri/Arial/Times New Roman 不允许）。");
+            r.Report.Notes.Add("嵌入字体是标准 OOXML 特性，但 UOS 上 WPS / LibreOffice 对它的支持并不完全；" +
+                               "若打开后仍缺字，请用「字体随行包」安装字体，或用「排版固化」输出图片版。");
+        }
+
+        private static List<string> ReadEmbeddedFontTypes(string pptxPath)
+        {
+            List<string> list = new List<string>();
+            try
+            {
+                using (Package pkg = Package.Open(pptxPath))
+                {
+                    string xml = pkg.GetText("ppt/presentation.xml");
+                    if (string.IsNullOrEmpty(xml)) return list;
+                    XDocument doc = Ox.LoadXml(xml);
+                    foreach (XElement el in doc.Descendants())
+                    {
+                        if (el.Name.LocalName != "embeddedFont" && el.Name.LocalName != "embeddedFontLst") continue;
+                        if (el.Name.LocalName != "embeddedFont") continue;
+                        XElement font = null;
+                        foreach (XElement c in el.Elements())
+                            if (c.Name.LocalName == "font") { font = c; break; }
+                        if (font == null) continue;
+                        XAttribute a = font.Attribute("typeface");
+                        string name = a == null ? null : a.Value;
+                        if (!string.IsNullOrEmpty(name) && !ContainsFace(list, name)) list.Add(name);
+                    }
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        private static bool ContainsFace(List<string> faces, string name)
+        {
+            if (faces == null) return false;
+            for (int i = 0; i < faces.Count; i++)
+                if (string.Equals(faces[i], name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         private static void RunFontPack(Package pkg, FixOptions opt, string outDir, string outPath,

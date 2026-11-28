@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -117,9 +117,10 @@ namespace PPTUOS
                 case "flatten": opt.Mode = FixMode.Flatten; break;
                 case "remap": opt.Mode = FixMode.Remap; break;
                 case "fontpack": opt.Mode = FixMode.FontPack; break;
+                case "embed": case "embedfonts": case "embed-fonts": opt.Mode = FixMode.EmbedFonts; break;
                 case "diagnose": opt.Mode = FixMode.Diagnose; break;
                 default:
-                    Console.Error.WriteLine("未知模式：" + mode + "（可选 flatten|remap|fontpack|diagnose）");
+                    Console.Error.WriteLine("未知模式：" + mode + "（可选 flatten|remap|fontpack|embed|diagnose）");
                     return 3;
             }
             opt.OutputDir = GetOption(args, "--out");
@@ -134,6 +135,7 @@ namespace PPTUOS
             if (HasFlag(args, "--no-transitions")) opt.KeepTransitions = false;
             if (HasFlag(args, "--no-animations")) opt.PreserveAnimations = false;
             if (HasFlag(args, "--video")) opt.ExportVideo = true;
+            if (HasFlag(args, "--embed-remap")) opt.EmbedFallbackRemap = true;
             opt.SingleFamily = GetOption(args, "--single-family");
             opt.MappingPath = GetOption(args, "--mapping");
             opt.UosFontListPath = GetOption(args, "--uos-fonts");
@@ -248,7 +250,7 @@ namespace PPTUOS
             Console.WriteLine("  diagnose  只诊断出报告，不改文件");
             Console.WriteLine();
             Console.WriteLine("命令行选项：");
-            Console.WriteLine("  --mode flatten|remap|fontpack|diagnose   处理模式（默认 diagnose）");
+            Console.WriteLine("  --mode flatten|remap|fontpack|embed|diagnose   处理模式（默认 diagnose）");
             Console.WriteLine("  --out DIR        输出目录（默认与源文件相同）");
             Console.WriteLine("  --dpi N          固化渲染 DPI（默认 220，可选 150/220/300/600）");
             Console.WriteLine("  --jpg            固化为 JPG（体积更小，默认 PNG 无损）");
@@ -263,6 +265,7 @@ namespace PPTUOS
             Console.WriteLine("  --no-transitions 固化时不保留每页切换效果");
             Console.WriteLine("  --no-animations  固化时不保留页内动画（默认逐形状转图片保留出场顺序）");
             Console.WriteLine("  --video          固化时同时导出 MP4（完整保留切换、动画与音频，需要 PowerPoint）");
+            Console.WriteLine("  --embed-remap    字体嵌入时，把 PowerPoint 不允许嵌入的字体自动映射为 UOS 字体");
             Console.WriteLine("  --suffix TEXT    输出文件名后缀（默认 _UOS）");
             Console.WriteLine();
             Console.WriteLine("其他：");
@@ -272,6 +275,7 @@ namespace PPTUOS
             Console.WriteLine("示例：");
             Console.WriteLine("  PPTUOS-cli.exe --cli --mode flatten --out D:\\out --dpi 300 汇报.pptx");
             Console.WriteLine("  PPTUOS-cli.exe --cli --mode remap --single-family \"Noto Sans CJK SC\" 汇报.pptx");
+            Console.WriteLine("  PPTUOS-cli.exe --cli --mode embed --embed-remap 汇报.pptx");
             Console.WriteLine("  PPTUOS-cli.exe --selftest --sample test\\samples\\sample_basic.pptx");
             Console.WriteLine();
         }

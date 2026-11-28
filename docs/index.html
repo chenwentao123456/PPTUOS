@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PPTUOS · 把 Windows 的 PPT 原样搬到统信 UOS</title>
-<meta name="description" content="PPTUOS 是单文件免安装的 Windows 小工具：解决 Windows 上制作的 PPT 在统信 UOS（WPS / LibreOffice）打开时字体错误、串行、错位的问题。支持诊断、排版固化、字体映射、字体随行包四种模式，全程离线。">
+<meta name="description" content="PPTUOS 是单文件免安装的 Windows 小工具：解决 Windows 上制作的 PPT 在统信 UOS（WPS / LibreOffice）打开时字体错误、串行、错位的问题。支持诊断、排版固化、字体映射、字体随行包、字体嵌入五种模式，全程离线。">
 <meta property="og:title" content="PPTUOS · 把 Windows 的 PPT 原样搬到统信 UOS">
-<meta property="og:description" content="字体正确 · 不串行 · 不错位。单文件免安装、全程离线，支持诊断/排版固化/字体映射/字体随行包。">
+<meta property="og:description" content="字体正确 · 不串行 · 不错位。单文件免安装、全程离线，支持诊断/排版固化/字体映射/字体随行包/字体嵌入。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="gui.png">
 <meta name="theme-color" content="#0067c0">
@@ -251,7 +251,7 @@
     .shots.shots-2 { grid-template-columns: 1fr; max-width: none; }
   }
 
-  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
   @media (max-width: 1000px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 620px) { .grid-4 { grid-template-columns: 1fr; } }
 
@@ -406,7 +406,7 @@
     </a>
     <nav class="links" aria-label="主导航">
       <a href="#why">为什么</a>
-      <a href="#modes">四种模式</a>
+      <a href="#modes">五种模式</a>
       <a href="#shots">界面</a>
       <a href="#start">快速开始</a>
       <a href="#faq">FAQ</a>
@@ -423,7 +423,7 @@
     <div class="wrap">
       <ul>
         <li><a href="#why">为什么换台电脑就变样</a></li>
-        <li><a href="#modes">四种模式</a></li>
+        <li><a href="#modes">五种模式</a></li>
         <li><a href="#shots">界面截图</a></li>
         <li><a href="#start">快速开始</a></li>
         <li><a href="#download">下载</a></li>
@@ -440,12 +440,12 @@
   <div class="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <span class="eyebrow"><span class="dot"></span>v1.0.5 · 已支持 WPS 演示</span>
+        <span class="eyebrow"><span class="dot"></span>v1.0.6 · 新增字体嵌入</span>
         <h1 class="hero-title">
           <span class="line"><span>把 Windows 的 PPT，</span></span>
           <span class="line"><span><em>原样搬到统信 UOS</em></span></span>
         </h1>
-        <p class="hero-sub">在 Windows 上排好的汇报材料，拷到 UOS 打开却字体全变、行距串行、文本框整体错位？PPTUOS 用四种方式把它修好——单文件免安装，全程离线。</p>
+        <p class="hero-sub">在 Windows 上排好的汇报材料，拷到 UOS 打开却字体全变、行距串行、文本框整体错位？PPTUOS 用五种方式把它修好——单文件免安装，全程离线。</p>
         <ul class="hero-points">
           <li>字体正确</li>
           <li>不串行</li>
@@ -472,8 +472,8 @@
 
   <div class="stats wrap reveal">
     <div class="stats-box">
-      <div class="stat"><b><span class="count" data-to="4">0</span></b><span>种处理模式</span></div>
-      <div class="stat"><b><span class="count" data-to="16">0</span><em>项</em></b><span>自动化测试全通过</span></div>
+      <div class="stat"><b><span class="count" data-to="5">0</span></b><span>种处理模式</span></div>
+      <div class="stat"><b><span class="count" data-to="24">0</span><em>项</em></b><span>自动化测试全通过</span></div>
       <div class="stat"><b><span class="count" data-to="0">0</span><em>%</em></b><span>联网 / 上传文件</span></div>
       <div class="stat"><b><span class="count" data-to="100">0</span><em>%</em></b><span>本机离线处理</span></div>
     </div>
@@ -503,9 +503,9 @@
   <section id="modes" class="alt">
     <div class="wrap">
       <div class="sec-head reveal">
-        <div class="kicker">四种模式，按需选择</div>
+        <div class="kicker">五种模式，按需选择</div>
         <h2>要保真还是保可编辑，你说了算</h2>
-        <p>同一份 PPT，四种处理思路：先诊断评估风险，再决定是“一页一张图”的绝对保真，还是纯 XML 改写的可编辑版。也可以把字体连同安装脚本一起打包带到 UOS。</p>
+        <p>同一份 PPT，五种处理思路：先诊断评估风险，再决定是“一页一张图”的绝对保真，还是纯 XML 改写的可编辑版；也可以把字体连同安装脚本一起打包带到 UOS，或者直接用 PowerPoint 把字体写进 PPT。</p>
       </div>
       <div class="grid-4">
         <div class="card reveal d1">
@@ -532,6 +532,12 @@
           <h3>字体随行包</h3>
           <p>把 PPT 用到的字体文件和 UOS 一键安装脚本一起打包带走，在目标机器上装好字体，保留原本的字体观感。</p>
         </div>
+        <div class="card reveal d4">
+          <span class="icon">🔐</span>
+          <div class="badge-row"><span class="chip office">需要 PowerPoint</span><span class="chip edit">可编辑</span></div>
+          <h3>字体嵌入</h3>
+          <p>用 PowerPoint 把用到的字体直接写进 PPT（标准 OOXML 嵌入），对方电脑不装字体也能正确显示，文字仍可编辑。PowerPoint 只允许嵌入部分字体，不允许的会自动映射为 UOS 字体。</p>
+        </div>
       </div>
     </div>
   </section>
@@ -540,7 +546,7 @@
     <div class="wrap">
       <div class="sec-head reveal">
         <div class="kicker">界面</div>
-        <h2>Fluent 风格，四个模式一屏搞定</h2>
+        <h2>Fluent 风格，五个模式一屏搞定</h2>
         <p>拖入文件 → 选模式 → 开始处理。支持批量、拖拽、取消、进度与日志；映射表、UOS 字体清单都可以自定义。</p>
       </div>
       <div class="shots">
@@ -551,6 +557,7 @@
       <div class="shots shots-2">
         <a class="shot reveal d1" href="gui_fontpack.png" target="_blank" rel="noopener"><div class="img-box"><img src="gui_fontpack.png" alt="字体随行包模式" loading="lazy"></div><span>字体随行包 · 导出字体 + 安装脚本</span></a>
         <a class="shot reveal d2" href="gui.png" target="_blank" rel="noopener"><div class="img-box"><img src="gui.png" alt="PPTUOS 主界面" loading="lazy"></div><span>主界面 · 文件清单与处理日志</span></a>
+        <a class="shot reveal d3" href="gui_embed.png" target="_blank" rel="noopener"><div class="img-box"><img src="gui_embed.png" alt="字体嵌入模式" loading="lazy"></div><span>字体嵌入 · 写进 PPT</span></a>
       </div>
     </div>
   </section>
@@ -584,16 +591,16 @@
     <div class="wrap">
       <div class="download-card reveal">
         <div>
-          <h2>下载 PPTUOS 1.0.5</h2>
-          <p>Windows 10 / 11 单文件免安装。Release 提供三个文件：主程序 <span class="inline-code">PPTUOS.exe</span>、命令行版 <span class="inline-code">PPTUOS-cli.exe</span>、说明 <span class="inline-code">使用说明.md</span>。支持 PowerPoint 与 WPS 演示两种自动化宿主；四种模式、批量处理、中文界面。</p>
+          <h2>下载 PPTUOS 1.0.6</h2>
+          <p>Windows 10 / 11 单文件免安装。Release 提供三个文件：主程序 <span class="inline-code">PPTUOS.exe</span>、命令行版 <span class="inline-code">PPTUOS-cli.exe</span>、说明 <span class="inline-code">使用说明.md</span>。支持 PowerPoint 与 WPS 演示两种自动化宿主；五种模式、批量处理、中文界面。</p>
           <div class="cta-row">
             <a class="btn btn-light" href="https://github.com/chenwentao123456/PPTUOS/releases/latest">↓ 下载最新版</a>
             <a class="btn btn-outline" href="https://github.com/chenwentao123456/PPTUOS">GitHub 仓库</a>
           </div>
         </div>
         <ul class="dl-list">
-          <li><b>版本</b><span>1.0.5（2026-11-28）</span></li>
-          <li><b>体积</b><span>主程序约 310 KB，命令行版约 172 KB</span></li>
+          <li><b>版本</b><span>1.0.6（2026-11-28）</span></li>
+          <li><b>体积</b><span>主程序约 350 KB，命令行版约 210 KB</span></li>
           <li><b>运行环境</b><span>.NET Framework 4.x（系统自带）</span></li>
           <li><b>许可</b><span>MIT</span></li>
           <li><b>校验</b><span>exe 带数字签名，可右键属性查看</span></li>
@@ -621,6 +628,10 @@
         <p>映射会把 Windows 字体换成为 UOS 常见字体（思源黑体/宋体、文泉驿、Carlito、Liberation 等），并把固定行距改为按比例、锁定自动调整。前提是目标机器上已安装这些替换字体；不确定时用「字体随行包」把字体一起带走。</p>
       </details>
       <details class="faq reveal">
+        <summary>「字体嵌入」和「字体随行包」有什么区别？</summary>
+        <p>字体嵌入是把字体直接写进 PPT 文件里（标准 OOXML <span class="inline-code">p:embeddedFontLst</span>），对方不装字体也能显示，文字仍可编辑；但 PowerPoint 只允许嵌入部分字体（微软雅黑、等线、黑体、楷体、仿宋等可以，宋体、Calibri、Arial、Times New Roman 不行），文件体积会明显变大（约 10 倍）。字体随行包则是把字体文件和安装脚本单独打包，在 UOS 上装一次字体即可，对字体没有额外限制——只是需要对方配合安装。</p>
+      </details>
+      <details class="faq reveal">
         <summary>会改动原文件吗？会不会上传到网上？</summary>
         <p>不会。所有处理都在本机离线完成，诊断/映射/固化都会输出新文件（默认文件名加 _UOS）。程序不联网，也不写系统目录。</p>
       </details>
@@ -642,7 +653,7 @@
 
 <footer>
   <div class="wrap foot">
-    <div>© 2026 chenwentao123456 · MIT License · PPTUOS 1.0.5</div>
+    <div>© 2026 chenwentao123456 · MIT License · PPTUOS 1.0.6</div>
     <div>
       <a href="https://github.com/chenwentao123456/PPTUOS">GitHub</a> ·
       <a href="https://github.com/chenwentao123456/PPTUOS/releases">Release</a> ·

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -27,9 +27,12 @@ namespace PPTUOS
     public static class RemapFixer
     {
         public static RemapStats Apply(Package pkg, FontCatalog cat, FixOptions opt, ScanResult scan,
-                                       Action<ProgressInfo> progress, Func<bool> isCancelled)
+                                       Action<ProgressInfo> progress, Func<bool> isCancelled,
+                                       List<string> onlyFaces = null)
         {
             RemapStats stats = new RemapStats();
+            // onlyFaces != null 时只替换这些字体名（用于“字体嵌入”里对无法嵌入的字体做兜底映射）
+            bool limited = onlyFaces != null && onlyFaces.Count > 0;
             string single = opt != null ? (opt.SingleFamily ?? "").Trim() : "";
             if (single.Length > 0 && !cat.AvailableOnUos(single))
             {
@@ -40,6 +43,7 @@ namespace PPTUOS
             {
                 if (string.IsNullOrEmpty(oldFace)) return null;
                 if (oldFace.StartsWith("+", StringComparison.Ordinal)) return null; // 主题引用不处理
+                if (limited && !ContainsFace(onlyFaces, oldFace)) return null;
                 if (single.Length > 0)
                 {
                     if (FontCatalog.IsSymbolFont(oldFace)) return null;
@@ -145,6 +149,14 @@ namespace PPTUOS
         }
 
         /// <summary>需要改写的 XML 部件（ppt 下所有 xml + 图表字体可能在 chart 部件中）。</summary>
+        private static bool ContainsFace(List<string> faces, string name)
+        {
+            if (faces == null) return false;
+            for (int i = 0; i < faces.Count; i++)
+                if (string.Equals(faces[i], name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
         public static List<string> XmlParts(Package pkg)
         {
             List<string> list = new List<string>();

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -44,7 +44,8 @@ namespace PPTUOS
             "诊断：只扫描文件并生成报告，不修改任何内容。先看清字体缺失与排版风险，再决定后续处理方式。",
             "排版固化：把每一页渲染成高清图片后写回 PPT，在 UOS 上显示与 Windows 完全一致；生成的文件不能再编辑。",
             "字体映射：保持文字可编辑，把缺失字体替换成 UOS 已有字体，并自动修正行距与自动调整，减少串行、错位。",
-            "字体随行包：把 PPT 用到的字体文件和 UOS 安装脚本打包带走，对方在 UOS 上安装字体后即可正常打开。"
+            "字体随行包：把 PPT 用到的字体文件和 UOS 安装脚本打包带走，对方在 UOS 上安装字体后即可正常打开。",
+            "字体嵌入：用 PowerPoint 把用到的字体直接写进 PPT，对方不装字体也能正确显示，文字仍可编辑。"
         };
 
         private static readonly string[] SupportedExtensions = new string[]
@@ -114,6 +115,8 @@ namespace PPTUOS
         private FluentInput _txtOutDir;
         private Button _btnBrowseOut;
         private CheckBox _chkSameDir;
+        private CheckBox _chkEmbedRemap;
+        private Label _lblEmbedInfo;
         private Button _btnStart;
         private Button _btnCancel;
         private FluentProgress _progress;
@@ -327,10 +330,10 @@ namespace PPTUOS
 
             string[] texts = new string[]
             {
-                "诊断（只扫描）", "排版固化（图片版）", "字体映射（可编辑）", "字体随行包（导出字体）"
+                "诊断（只扫描）", "排版固化（图片版）", "字体映射（可编辑）", "字体随行包（导出字体）", "字体嵌入（写进 PPT）"
             };
-            _modeRadios = new RadioButton[4];
-            for (int i = 0; i < 4; i++)
+            _modeRadios = new RadioButton[5];
+            for (int i = 0; i < 5; i++)
             {
                 RadioButton radio = new FluentRadio();
                 radio.Text = texts[i];
@@ -508,11 +511,12 @@ namespace PPTUOS
             _optionsHost.Padding = new Padding(0, 2, 4, 2);
             _runControls.Add(_optionsHost);
 
-            _optionPanels = new TableLayoutPanel[4];
+            _optionPanels = new TableLayoutPanel[5];
             _optionPanels[0] = BuildDiagnosePanel();
             _optionPanels[1] = BuildFlattenPanel();
             _optionPanels[2] = BuildRemapPanel();
             _optionPanels[3] = BuildFontPackPanel();
+            _optionPanels[4] = BuildEmbedPanel();
             for (int i = 0; i < _optionPanels.Length; i++)
             {
                 _optionPanels[i].Visible = (i == 0);
@@ -776,6 +780,29 @@ namespace PPTUOS
             return panel;
         }
 
+        private TableLayoutPanel BuildEmbedPanel()
+        {
+            TableLayoutPanel panel = MakeOptionPanel();
+            AddOptionRow(panel, IntroLabel("用 PowerPoint 把用到的字体直接写进 PPT：对方电脑没装这些字体也能正常显示，文字仍可编辑。", 30), 4);
+
+            AddOptionRow(panel, SectionLabel("兜底处理"), 2);
+            _chkEmbedRemap = MakeCheck("无法嵌入的字体自动映射为 UOS 字体（推荐）", true);
+            AddOptionRow(panel, MakeRow(_chkEmbedRemap), 2);
+
+            AddOptionRow(panel, WrapHint("PowerPoint 只允许嵌入部分字体；UOS 上 WPS/LibreOffice 支持不完全，仍缺字请改用「字体随行包」。", 40), 4);
+
+            _lblEmbedInfo = new Label();
+            _lblEmbedInfo.Dock = DockStyle.Top;
+            _lblEmbedInfo.AutoSize = false;
+            _lblEmbedInfo.Height = 16;
+            _lblEmbedInfo.Font = UiTheme.Small;
+            _lblEmbedInfo.ForeColor = UiTheme.TextMuted;
+            _lblEmbedInfo.BackColor = Color.White;
+            _lblEmbedInfo.Text = "字体清单：内置默认";
+            AddOptionRow(panel, _lblEmbedInfo, 0);
+            return panel;
+        }
+
         // ---------------- 日志区 ----------------
         private Control BuildLogGroup()
         {
@@ -999,7 +1026,7 @@ namespace PPTUOS
         // ==================== 模式切换 ====================
         private void SelectMode(int index)
         {
-            if (index < 0 || index > 3) return;
+            if (index < 0 || index > 4) return;
             _currentModeIndex = index;
             for (int i = 0; i < _modeRadios.Length; i++)
             {
@@ -1015,7 +1042,7 @@ namespace PPTUOS
             }
             if (_optionsHost != null) _optionsHost.AutoScrollPosition = new Point(0, 0);
             UpdateFlattenWarn();
-            if (_btnStart != null) _btnStart.Text = index == 3 ? "生成字体包" : "开始处理";
+            if (_btnStart != null) _btnStart.Text = index == 3 ? "生成字体包" : (index == 4 ? "开始嵌入" : "开始处理");
         }
 
         private void UpdateFlattenWarn()
@@ -1056,6 +1083,7 @@ namespace PPTUOS
                     if (mode == "flatten") index = 1;
                     else if (mode == "remap") index = 2;
                     else if (mode == "fontpack") index = 3;
+                    else if (mode == "embed") index = 4;
                     else index = 0;
                 }
                 SelectMode(index);
@@ -1674,6 +1702,7 @@ namespace PPTUOS
                 : "UOS 清单：内置默认";
             if (_lblUosRemap != null) _lblUosRemap.Text = text;
             if (_lblUosPack != null) _lblUosPack.Text = text;
+            if (_lblEmbedInfo != null) _lblEmbedInfo.Text = text;
         }
 
         private void ImportUosFontList()
@@ -1905,6 +1934,10 @@ namespace PPTUOS
 
                 case FixMode.FontPack:
                     options.FontPackAll = _rdoPackAll.Checked;
+                    break;
+
+                case FixMode.EmbedFonts:
+                    options.EmbedFallbackRemap = _chkEmbedRemap.Checked;
                     break;
             }
             return options;

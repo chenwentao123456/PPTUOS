@@ -35,6 +35,15 @@ namespace PPTUOS
     /// 约束（实测）：Visible 必须为 true，否则抛 “Hiding the application window is not allowed”；
     /// 因此渲染时窗口会短暂出现，我们尽量最小化。只关闭自己创建的实例，绝不 Quit 用户已开着的 PowerPoint。
     /// </summary>
+    /// <summary>字体嵌入结果（PowerPoint 原生“嵌入 TrueType 字体”）。</summary>
+    public sealed class FontEmbedResult
+    {
+        public bool Ok;
+        public string OutputPath = "";
+        public string Host = "";
+        public List<string> Warnings = new List<string>();
+    }
+
     /// <summary>差异层：形状在整页渲染中被 PowerPoint 绘制出的那部分像素（透明 PNG + 磅单位几何）。</summary>
     public sealed class LayerShot
     {
@@ -753,6 +762,84 @@ namespace PPTUOS
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// 用 PowerPoint 的“嵌入 TrueType 字体”另存演示文稿：字体写进 pptx，文字仍可编辑。
+        /// SaveAs 的第三个参数是 msoTriState，-1 表示 EmbedTrueTypeFonts。
+        /// </summary>
+        public static FontEmbedResult EmbedFonts(string pptxPath, string outputPath,
+                                                 Action<int> onProgress, Func<bool> isCancelled)
+        {
+            FontEmbedResult result = new FontEmbedResult();
+            string progId = FindProgId();
+            if (progId == null)
+                throw new InvalidOperationException(
+                    "未检测到 Microsoft PowerPoint，也没有找到可自动化调用的 WPS 演示。\n" +
+                    "「字体嵌入」需要本机装有 PowerPoint，用它把字体写进 PPT。\n" +
+                    "也可以改用「字体随行包」（导出字体 + 安装脚本）或「字体映射」（纯 XML 改写）。");
+
+            string fullOut = Path.GetFullPath(outputPath);
+            string outDir = Path.GetDirectoryName(fullOut);
+            if (!string.IsNullOrEmpty(outDir) && !Directory.Exists(outDir)) Directory.CreateDirectory(outDir);
+            if (File.Exists(fullOut)) { try { File.Delete(fullOut); } catch { } }
+
+            string[] procNames = HostProcessNames(progId);
+            HashSet<int> pidsBefore = HostPids(procNames);
+            bool weCreated = pidsBefore.Count == 0;
+            int ourPid = 0;
+            object appObj = null;
+            object presObj = null;
+            try
+            {
+                appObj = CreateApplication(progId);
+                ourPid = FindNewHostPid(pidsBefore, procNames);
+                dynamic app = appObj;
+
+                try { app.Visible = -1; } catch { }       // 必须显示，否则自动化不可用
+                try { app.DisplayAlerts = 1; } catch { }
+                try { result.Host = (IsWps(progId) ? "WPS 演示 " : "PowerPoint ") + app.Version; }
+                catch { result.Host = DetectHost(); }
+                try { app.WindowState = 2; } catch { }
+
+                try { presObj = app.Presentations.Open(pptxPath, -1, 0, -1); }
+                catch (COMException) { presObj = app.Presentations.Open(pptxPath, -1, 0, 0); }
+                dynamic pres = presObj;
+                if (onProgress != null) onProgress(35);
+                pres.SaveAs(fullOut, 24, -1);   // 24 = pptx，-1 = 嵌入 TrueType 字体
+                if (onProgress != null) onProgress(85);
+                if (!File.Exists(fullOut) || new FileInfo(fullOut).Length == 0)
+                    throw new IOException("另存后没有生成文件，字体嵌入可能失败。");
+                result.Ok = true;
+                result.OutputPath = fullOut;
+            }
+            finally
+            {
+                if (presObj != null)
+                {
+                    try { ((dynamic)presObj).Close(); } catch { }
+                    try { Marshal.ReleaseComObject(presObj); } catch { }
+                }
+                if (appObj != null)
+                {
+                    if (weCreated || ourPid > 0)
+                    {
+                        try { ((dynamic)appObj).Quit(); } catch { }
+                        try { Marshal.ReleaseComObject(appObj); } catch { }
+                        WaitForPidExit(ourPid > 0 ? ourPid : 0, weCreated, 5000, procNames);
+                    }
+                    else
+                    {
+                        try { Marshal.ReleaseComObject(appObj); } catch { }
+                    }
+                }
+                else
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+            }
+            return result;
         }
 
         private static object CreateApplication(string progId)

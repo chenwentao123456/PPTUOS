@@ -23,7 +23,7 @@
 
 <p>
   <a href="https://chenwentao123456.github.io/PPTUOS/">🌐 在线宣传页</a> ·
-  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ 下载 v1.0.5</a> ·
+  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ 下载 v1.0.6</a> ·
   <a href="docs/使用说明.md">📖 使用说明</a> ·
   <a href="docs/README.md">🧰 技术文档</a> ·
   <a href="README.en.md">🇬🇧 English</a>
@@ -51,9 +51,9 @@ UOS 自带的是思源、文泉驿这类开源字体，没有**微软雅黑 / �
 
 ---
 
-## 🧭 四种模式，按需选择
+## 🧭 五种模式，按需选择
 
-同一份 PPT，四种处理思路：先**诊断**评估风险，再决定是“一页一张图的绝对保真”，还是纯 XML 改写的**可编辑版**；也可以把字体连同安装脚本一起打包带走。
+同一份 PPT，五种处理思路：先**诊断**评估风险，再决定是“一页一张图的绝对保真”，还是纯 XML 改写的**可编辑版**；也可以把字体连同安装脚本一起打包带走，或用 PowerPoint 把字体直接写进 PPT。
 
 | | 模式 | 编辑性 | 依赖 | 适合 |
 | :--: | :-- | :-- | :-- | :-- |
@@ -61,9 +61,15 @@ UOS 自带的是思源、文泉驿这类开源字体，没有**微软雅黑 / �
 | 🖼️ | **排版固化** | 不可编辑 | PowerPoint / WPS 演示 | 汇报、投标、讲义等“必须一模一样”的场合 |
 | ✏️ | **字体映射** | 可编辑 | 无（纯 OOXML） | 还要在 UOS 上继续改内容 |
 | 📦 | **字体随行包** | 可编辑 | 无 | 要把这套字体带去 UOS，保留原字体观感 |
+| 🔐 | **字体嵌入** | 可编辑 | PowerPoint（写入字体） | 想让对方不装字体也能显示，同时保留可编辑 |
 
 > [!TIP]
 > 拿不准就两种都做：**PDF / 图片版**给汇报用，**映射版**留着自己改。
+
+> [!NOTE]
+> **1.0.6 新增「字体嵌入」**：用 PowerPoint 把用到的字体写进 PPT（标准 OOXML `p:embeddedFontLst`），对方电脑不装字体也能正确显示，文字仍可编辑。
+> PowerPoint 只允许嵌入部分字体（微软雅黑 / 等线 / 黑体 / 楷体 / 仿宋 / Cambria 等），宋体 / Calibri / Arial / Times New Roman 不允许；
+> 勾选“无法嵌入的字体自动映射为 UOS 字体”可兜底。UOS 上 WPS / LibreOffice 对嵌入字体支持并不完全，仍缺字时请用「字体随行包」。
 
 > [!NOTE]
 > **音频 / 视频 / 超链接 / 切换与动画不会丢**：排版固化会把音频、视频对象留在页面原位置（仍显示原图标，放映时点击播放），
@@ -116,6 +122,9 @@ PPTUOS-cli.exe --cli --mode remap --single-family 报告.pptx
 # 字体随行包
 PPTUOS-cli.exe --cli --mode fontpack --all-fonts 报告.pptx
 
+# 字体嵌入（写进 PPT，可编辑；--embed-remap 兜底映射）
+PPTUOS-cli.exe --cli --mode embed --embed-remap 报告.pptx
+
 # 批量 + 诊断
 PPTUOS-cli.exe --cli --mode diagnose --out D:\报告  .\ppts\
 
@@ -160,7 +169,7 @@ PPTUOS/
 
 ## ✅ 质量与测试
 
-- **16 / 16** —— 4 个样本 × 4 种模式的端到端 QA（自动化脚本 `test/qa.ps1`）
+- **24 / 24** —— 6 个样本 × 4 种模式的端到端 QA（自动化脚本 `test/qa.ps1`）
 - **MAD < 2.0** —— 排版固化产物与原件逐页重渲染对比（原生分辨率）
 - **残留缺失字体 0** —— 固化/映射产物里不再有 Windows 缺失字体名
 - **SELFTEST PASS** —— `--selftest` 覆盖 4 个样本的诊断、映射、固化与结构复检

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -10,7 +10,8 @@ namespace PPTUOS
         Diagnose = 0,   // 仅诊断
         Flatten = 1,    // 排版固化（渲染为整页图片）
         Remap = 2,      // 字体映射（纯 OOXML 改写，可编辑）
-        FontPack = 3    // 生成 UOS 字体安装包
+        FontPack = 3,   // 生成 UOS 字体安装包
+        EmbedFonts = 4  // 字体嵌入（PowerPoint 原生把字体写进 PPT，文字仍可编辑）
     }
 
     /// <summary>一次处理选项。所有字段对四种模式共用，按模式取用。</summary>
@@ -33,6 +34,7 @@ namespace PPTUOS
         public string MappingPath;            // 自定义映射 JSON（null=内置）
         public string UosFontListPath;        // 自定义 UOS 字体清单 txt（null=内置）
         public bool FontPackAll;              // FontPack：包含全部字体（false=仅缺失字体）
+        public bool EmbedFallbackRemap;       // EmbedFonts：PowerPoint 不允许嵌入的字体，自动映射为 UOS 可用字体
 
         public FixOptions Clone()
         {
@@ -46,6 +48,7 @@ namespace PPTUOS
                 case FixMode.Flatten: return "排版固化";
                 case FixMode.Remap: return "字体映射";
                 case FixMode.FontPack: return "字体随行包";
+                case FixMode.EmbedFonts: return "字体嵌入";
                 default: return "诊断";
             }
         }
@@ -108,6 +111,8 @@ namespace PPTUOS
         public int AutoFitCount;                // 扫描到的自动调整文本框处数（错位风险）
         public int MediaObjects;                // 扫描到的音频/视频对象数（排版固化会保留图标与点击播放）
         public int Hyperlinks;                  // 扫描到的超链接处数（排版固化为透明热区）
+        public List<string> EmbeddedFonts = new List<string>();   // EmbedFonts：已嵌入 PPT 的字体
+        public List<string> NotEmbeddedFonts = new List<string>(); // EmbedFonts：PowerPoint 不允许嵌入的字体
         public int TransitionSlides;            // 扫描到的含切换效果的页数
         public int AnimatedSlides;              // 扫描到的含页内动画的页数
         public int AnimationEffects;            // 扫描到的页内动画效果个数
@@ -140,6 +145,10 @@ namespace PPTUOS
             if (TransitionSlides > 0 || AnimatedSlides > 0 || AnimationEffects > 0)
                 sb.AppendLine("切换效果：" + TransitionSlides + " 页    页内动画：" + AnimatedSlides + " 页（" + AnimationEffects + " 个效果）");
             sb.AppendLine("字体种类：" + Fonts.Count + "    高风险字体：" + HighRiskCount);
+            if (EmbeddedFonts.Count > 0)
+                sb.AppendLine("已嵌入字体：" + EmbeddedFonts.Count + " 种（" + string.Join("、", EmbeddedFonts.ToArray()) + "）");
+            if (NotEmbeddedFonts.Count > 0)
+                sb.AppendLine("未能嵌入字体：" + NotEmbeddedFonts.Count + " 种（" + string.Join("、", NotEmbeddedFonts.ToArray()) + "）");
             sb.AppendLine();
 
             if (Fonts.Count == 0)
@@ -244,7 +253,9 @@ namespace PPTUOS
                               : "") +
                           (TransitionSlides > 0 || AnimatedSlides > 0
                               ? "　<b>切换：</b>" + TransitionSlides + " 页　<b>页内动画：</b>" + AnimatedSlides + " 页（" + AnimationEffects + " 个）"
-                              : "") + "</p>");
+                              : "") +
+                          (EmbeddedFonts.Count > 0 ? "　<b>已嵌入字体：</b>" + EmbeddedFonts.Count + " 种" : "") +
+                          (NotEmbeddedFonts.Count > 0 ? "　<b>未能嵌入：</b>" + NotEmbeddedFonts.Count + " 种" : "") + "</p>");
 
             if (Fonts.Count > 0)
             {
