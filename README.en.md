@@ -137,7 +137,9 @@ flowchart LR
     M --> M1["font elements latin/ea/cs/sym/buFont"]
     M --> M2["fixed pt spacing → proportional"]
     M --> M3["spAutoFit → noAutofit"]
-    M1 & M2 & M3 --> O2["_UOS.pptx (editable)"]
+    M1 --> O2["_UOS.pptx (editable)"]
+    M2 --> O2
+    M3 --> O2
 
     P --> P1["locate font files in registry"]
     P1 --> P2["fonts/ + install-fonts.sh + fonts.conf"]

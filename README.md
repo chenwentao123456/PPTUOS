@@ -137,7 +137,9 @@ flowchart LR
     M --> M1["字体元素 latin/ea/cs/sym/buFont"]
     M --> M2["固定磅值行距 → 比例倍数"]
     M --> M3["spAutoFit → noAutofit"]
-    M1 & M2 & M3 --> O2["_UOS.pptx（可编辑）"]
+    M1 --> O2["_UOS.pptx（可编辑）"]
+    M2 --> O2
+    M3 --> O2
 
     P --> P1["注册表定位字体文件"]
     P1 --> P2["fonts/ + install-fonts.sh + fonts.conf"]
