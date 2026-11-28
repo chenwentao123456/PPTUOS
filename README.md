@@ -121,30 +121,13 @@ PPTUOS-cli.exe --selftest --sample test\samples
 
 ## 🧩 工作原理
 
-```mermaid
-flowchart LR
-    A["📄 源 .pptx"] --> B{"🔍 诊断<br/>FontScanner"}
-    B --> R["📋 HTML 风险报告"]
-    B --> F["🖼️ 排版固化"]
-    B --> M["✏️ 字体映射"]
-    B --> P["📦 字体随行包"]
+<div align="center">
 
-    F -->|"PowerPoint / WPS COM"| F1["每页导出 PNG/JPG"]
-    F1 --> F2["OOXML 重建：一页一张图"]
-    F2 --> F3["清理主题/版式里残留的 Windows 字体名"]
-    F3 --> O1["_UOS.pptx（不可编辑，100% 保真）"]
+<img src="docs/flow.svg" width="100%" alt="PPTUOS 处理流程：诊断 → 排版固化 / 字体映射 / 字体随行包" />
 
-    M --> M1["字体元素 latin/ea/cs/sym/buFont"]
-    M --> M2["固定磅值行距 → 比例倍数"]
-    M --> M3["spAutoFit → noAutofit"]
-    M1 --> O2["_UOS.pptx（可编辑）"]
-    M2 --> O2
-    M3 --> O2
+<sub>诊断 → 排版固化 / 字体映射 / 字体随行包</sub>
 
-    P --> P1["注册表定位字体文件"]
-    P1 --> P2["fonts/ + install-fonts.sh + fonts.conf"]
-    P2 --> O3["_UOS字体包/（UOS 上一键安装）"]
-```
+</div>
 
 ---
 

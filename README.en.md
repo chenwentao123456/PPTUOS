@@ -121,30 +121,13 @@ Contract: progress on `stderr` (`PROGRESS`), results on `stdout` (`RESULT` / `EX
 
 ## 🧩 How it works
 
-```mermaid
-flowchart LR
-    A["📄 source .pptx"] --> B{"🔍 Diagnose<br/>FontScanner"}
-    B --> R["📋 HTML risk report"]
-    B --> F["🖼️ Flatten"]
-    B --> M["✏️ Remap"]
-    B --> P["📦 Font pack"]
+<div align="center">
 
-    F -->|"PowerPoint / WPS COM"| F1["Export each slide to PNG/JPG"]
-    F1 --> F2["Rebuild OOXML: one image per slide"]
-    F2 --> F3["Scrub leftover Windows font names from theme/layouts"]
-    F3 --> O1["_UOS.pptx (not editable, pixel-perfect)"]
+<img src="docs/flow.svg" width="100%" alt="PPTUOS pipeline: diagnose → flatten / remap / font pack" />
 
-    M --> M1["font elements latin/ea/cs/sym/buFont"]
-    M --> M2["fixed pt spacing → proportional"]
-    M --> M3["spAutoFit → noAutofit"]
-    M1 --> O2["_UOS.pptx (editable)"]
-    M2 --> O2
-    M3 --> O2
+<sub>Diagnose → Flatten / Remap / Font pack</sub>
 
-    P --> P1["locate font files in registry"]
-    P1 --> P2["fonts/ + install-fonts.sh + fonts.conf"]
-    P2 --> O3["_UOS fontpack/ (one-command install on UOS)"]
-```
+</div>
 
 ---
 
