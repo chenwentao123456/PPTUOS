@@ -123,7 +123,7 @@ Contract: progress on `stderr` (`PROGRESS`), results on `stdout` (`RESULT` / `EX
 
 <div align="center">
 
-<img src="docs/flow.svg" width="100%" alt="PPTUOS pipeline: diagnose → flatten / remap / font pack" />
+<img src="docs/flow-chart.svg" width="100%" alt="PPTUOS pipeline: diagnose → flatten / remap / font pack" />
 
 <sub>Diagnose → Flatten / Remap / Font pack</sub>
 

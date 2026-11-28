@@ -123,7 +123,7 @@ PPTUOS-cli.exe --selftest --sample test\samples
 
 <div align="center">
 
-<img src="docs/flow.svg" width="100%" alt="PPTUOS 处理流程：诊断 → 排版固化 / 字体映射 / 字体随行包" />
+<img src="docs/flow-chart.svg" width="100%" alt="PPTUOS 处理流程：诊断 → 排版固化 / 字体映射 / 字体随行包" />
 
 <sub>诊断 → 排版固化 / 字体映射 / 字体随行包</sub>
 
