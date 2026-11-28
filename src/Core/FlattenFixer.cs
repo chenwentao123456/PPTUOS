@@ -31,7 +31,7 @@ namespace PPTUOS
     {
         public static FlattenStats Apply(Package pkg, ScanResult scan, List<string> imagePaths, bool useJpeg,
                                           Action<ProgressInfo> progress, Func<bool> isCancelled,
-                                          Dictionary<int, Dictionary<int, string>> shapeShots = null,
+                                          Dictionary<int, Dictionary<int, LayerShot>> animationLayers = null,
                                           bool keepTransitions = false,
                                           bool preserveAnimations = false)
         {
@@ -52,12 +52,12 @@ namespace PPTUOS
                 // 只有真正的入场/强调/退出效果才算动画；音频/视频的自动播放时序（p:timing 里的 media 节点）不算，
                 // 这类页面仍走整页图片，但下面会保留媒体时序。
                 bool hasAnim = i < scan.SlideEffectCounts.Count && scan.SlideEffectCounts[i] > 0;
-                Dictionary<int, string> shots = null;
-                if (preserveAnimations && hasAnim && shapeShots != null)
-                    shapeShots.TryGetValue(i + 1, out shots);
-                if (preserveAnimations && hasAnim && shots != null && shots.Count > 0)
+                Dictionary<int, LayerShot> layers = null;
+                if (preserveAnimations && hasAnim && animationLayers != null)
+                    animationLayers.TryGetValue(i + 1, out layers);
+                if (preserveAnimations && hasAnim && layers != null && layers.Count > 0)
                 {
-                    if (TryApplyShapeMode(pkg, scan, i, shots, keepTransitions, stats))
+                    if (TryApplyShapeMode(pkg, scan, i, layers, keepTransitions, stats))
                     {
                         if (progress != null)
                             progress(new ProgressInfo(60 + (i + 1) * 35 / Math.Max(1, count), "重建",
@@ -274,7 +274,7 @@ namespace PPTUOS
         /// 任一形状无法映射（组合内部动画、文本段落/图表内部引用、缺少导出图）时返回 false，由调用方退回整页图片。
         /// </summary>
         private static bool TryApplyShapeMode(Package pkg, ScanResult scan, int slideIndex,
-            Dictionary<int, string> shots, bool keepTransitions, FlattenStats stats)
+            Dictionary<int, LayerShot> layers, bool keepTransitions, FlattenStats stats)
         {
             string slidePart = scan.SlideParts[slideIndex];
             string xml = pkg.GetText(slidePart);
@@ -308,41 +308,49 @@ namespace PPTUOS
             foreach (int t in targets)
                 if (!topIds.Contains(t)) return false;
 
-            // 每个非媒体顶层形状都要有可用的导出图和自身 xfrm
+            // 只把“含文字的形状 / 表格 / 图表”换成图片：这些内容依赖本机字体，必须在 Windows 上
+            // 烘焙成像素；纯图形、图片、音视频对象一律保持矢量原样（样式、旋转、增强属性都不丢，
+            // 而且动画 spid 不变）。无法安全映射的页面返回 false，由调用方退回整页图片。
+            if (layers == null) layers = new Dictionary<int, LayerShot>();
+            List<XElement> toRaster = new List<XElement>();
             foreach (XElement child in top)
             {
                 int id = ShapeId(child);
                 if (id < 0) return false;
                 if (mediaIds.Contains(id)) continue;
-                string path;
-                if (!shots.TryGetValue(id, out path) || !File.Exists(path)) return false;
-                if (child.Name.LocalName == "grpSp") return false;
-                if (FirstOwnXfrm(child) == null) return false;
+                if (!NeedsRasterize(child)) continue;
+                XElement xfrmCheck = FirstOwnXfrm(child);
+                if (xfrmCheck == null) return false;
+                if (IsRotatedOrFlipped(xfrmCheck)) return false;   // 旋转/翻转形状的裁剪框与视觉框不一致，退回整页
+                LayerShot layerCheck;
+                if (!layers.TryGetValue(id, out layerCheck) || layerCheck == null || !File.Exists(layerCheck.Path)) return false;
+                toRaster.Add(child);
             }
 
             string relsPart = SlideRelsPath(slidePart);
             XDocument rels = LoadOrCreateRels(pkg, relsPart);
             List<KeyValuePair<XElement, XElement>> replacements = new List<KeyValuePair<XElement, XElement>>();
-            foreach (XElement child in top)
+            foreach (XElement child in toRaster)
             {
                 int id = ShapeId(child);
-                if (mediaIds.Contains(id)) continue;
-                string path = shots[id];
+                LayerShot layer = layers[id];
                 XElement cnv = child.Descendants().First(x => x.Name.LocalName == "cNvPr");
                 string name = (string)cnv.Attribute("name") ?? ("形状 " + id);
                 string mediaName = NextMediaName(pkg, "ppt/media/pptuos_sh" + (slideIndex + 1) + "_" + id + ".png");
-                pkg.SetBytes(mediaName, File.ReadAllBytes(path));
+                pkg.SetBytes(mediaName, File.ReadAllBytes(layer.Path));
                 string rid = NextRelId(rels);
                 rels.Root.Add(new XElement(Ox.Rel + "Relationship",
                     new XAttribute("Id", rid),
                     new XAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"),
                     new XAttribute("Target", "../media/" + Path.GetFileName(mediaName))));
-                XElement xfrm = FirstOwnXfrm(child);
-                // p:pic 的 spPr 内必须是 a:xfrm；表格/图表等 graphicFrame 自身的 xfrm 是 p:xfrm，
-                // 直接克隆会带错命名空间（PowerPoint 忽略图片几何 → 页面变白），这里重建为 a:xfrm。
-                XElement aXfrm = new XElement(Ox.A + "xfrm");
-                foreach (XAttribute attr in xfrm.Attributes()) aXfrm.SetAttributeValue(attr.Name, attr.Value);
-                foreach (XElement ge in xfrm.Elements()) aXfrm.Add(new XElement(ge));
+                // 几何直接用叠加层的裁剪矩形（磅 → EMU），与 PowerPoint 渲染时的位置一致
+                XElement aXfrm = new XElement(Ox.A + "xfrm",
+                    new XElement(Ox.A + "off",
+                        new XAttribute("x", ((long)Math.Round(layer.LeftPt * 12700.0)).ToString(CultureInfo.InvariantCulture)),
+                        new XAttribute("y", ((long)Math.Round(layer.TopPt * 12700.0)).ToString(CultureInfo.InvariantCulture))),
+                    new XElement(Ox.A + "ext",
+                        new XAttribute("cx", ((long)Math.Round(layer.WidthPt * 12700.0)).ToString(CultureInfo.InvariantCulture)),
+                        new XAttribute("cy", ((long)Math.Round(layer.HeightPt * 12700.0)).ToString(CultureInfo.InvariantCulture))));
                 XElement hlink = cnv.Element(Ox.A + "hlinkClick");
                 XElement pic = new XElement(Ox.P + "pic",
                     new XElement(Ox.P + "nvPicPr",
@@ -410,6 +418,82 @@ namespace PPTUOS
             if (cnv == null) return -1;
             int id;
             return int.TryParse((string)cnv.Attribute("id") ?? "", out id) ? id : -1;
+        }
+
+        /// <summary>
+        /// 为“保留页内动画”的页面生成叠加层渲染任务：幻灯片序号(1 起) → 需要烘焙成图片的顶层形状 id。
+        /// 只包含含文字的形状、表格/图表；纯图形/图片保持矢量原样（样式与动画都不受影响）。
+        /// 返回 null 表示没有需要处理的页面。
+        /// </summary>
+        public static Dictionary<int, List<int>> BuildShapeJobs(Package pkg, ScanResult scan)
+        {
+            if (pkg == null || scan == null) return null;
+            Dictionary<int, List<int>> jobs = new Dictionary<int, List<int>>();
+            for (int i = 0; i < scan.SlideParts.Count; i++)
+            {
+                if (i >= scan.SlideEffectCounts.Count || scan.SlideEffectCounts[i] <= 0) continue;
+                List<int> ids = RasterizableIds(pkg, scan.SlideParts[i]);
+                if (ids == null || ids.Count == 0) continue;
+                jobs[i + 1] = ids;
+            }
+            return jobs.Count == 0 ? null : jobs;
+        }
+
+        /// <summary>列出该页需要栅格化的顶层形状 id；null 表示该页不适合逐形状处理。</summary>
+        private static List<int> RasterizableIds(Package pkg, string slidePart)
+        {
+            string xml = pkg.GetText(slidePart);
+            if (string.IsNullOrEmpty(xml)) return null;
+            XDocument doc;
+            try { doc = Ox.LoadXml(xml); }
+            catch { return null; }
+            if (doc.Root.Elements().FirstOrDefault(x => x.Name.LocalName == "timing") == null) return null;
+            XElement cSld = doc.Root.Element(Ox.P + "cSld");
+            XElement spTree = cSld == null ? null : cSld.Element(Ox.P + "spTree");
+            if (spTree == null) return null;
+            List<int> ids = new List<int>();
+            foreach (XElement child in spTree.Elements())
+            {
+                string ln = child.Name.LocalName;
+                if (ln == "nvGrpSpPr" || ln == "grpSpPr") continue;
+                int id = ShapeId(child);
+                if (id < 0) return null;
+                if (ln == "pic" && IsMediaObject(child)) continue;
+                if (!NeedsRasterize(child)) continue;
+                if (ln == "grpSp") return null;
+                XElement xfrm = FirstOwnXfrm(child);
+                if (xfrm == null) return null;
+                if (IsRotatedOrFlipped(xfrm)) return null;
+                ids.Add(id);
+            }
+            return ids;
+        }
+
+        /// <summary>该形状是否需要烘焙成图片：含文字的形状、表格/图表/SmartArt（graphicFrame）。</summary>
+        private static bool NeedsRasterize(XElement shape)
+        {
+            if (shape.Name.LocalName == "graphicFrame") return true;
+            return HasText(shape);
+        }
+
+        /// <summary>形状（含表格单元格）里是否含文字 run（a:t）。</summary>
+        private static bool HasText(XElement shape)
+        {
+            foreach (XElement d in shape.Descendants())
+                if (d.Name.LocalName == "t" && d.Name.Namespace == Ox.A) return true;
+            return false;
+        }
+
+        /// <summary>形状是否带旋转或翻转（EMF 导出会烘焙这些变换，放进带 rot 的图片会二次变换）。</summary>
+        private static bool IsRotatedOrFlipped(XElement xfrm)
+        {
+            XAttribute rot = xfrm.Attribute("rot");
+            if (rot != null && rot.Value != "0") return true;
+            XAttribute fh = xfrm.Attribute("flipH");
+            if (fh != null && fh.Value == "1") return true;
+            XAttribute fv = xfrm.Attribute("flipV");
+            if (fv != null && fv.Value == "1") return true;
+            return false;
         }
 
         /// <summary>判断 p:pic 是否是音频/视频对象（nvPr 下含 a:audioFile / a:videoFile）。</summary>

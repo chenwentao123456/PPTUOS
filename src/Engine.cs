@@ -15,7 +15,7 @@ namespace PPTUOS
     /// </summary>
     public static class Engine
     {
-        public const string Version = "1.0.4";
+        public const string Version = "1.0.5";
 
         // ---------------------------------------------------------------- 环境
 
@@ -159,22 +159,20 @@ namespace PPTUOS
             foreach (string w in com.Warnings) r.Warnings.Add(w);
             if (com.Host.Length > 0) r.Report.OfficeHost = com.Host;
 
-            // ---- 含页内动画的页面：逐形状导出 PNG，保留动画与出场顺序
-            Dictionary<int, Dictionary<int, string>> shapeShots = null;
+            // ---- 含页内动画的页面：用差异层把文字形状换成 PowerPoint 渲染的透明图片，保留动画与出场顺序
+            Dictionary<int, Dictionary<int, LayerShot>> animationLayers = null;
             if (opt.PreserveAnimations && scan.AnimatedSlides > 0)
             {
-                List<int[]> jobs = BuildShapeJobs(pkg, scan);
-                if (jobs.Count > 0)
+                Dictionary<int, List<int>> jobs = FlattenFixer.BuildShapeJobs(pkg, scan);
+                if (jobs != null)
                 {
-                    Report(progress, 58, "渲染", "正在逐形状导出图片（保留页内动画，共 " + jobs.Count + " 页）…");
-                    ShapeShotResult shots = OfficeCom.RenderShapeShots(source, tempDir, dpi / 72.0, jobs,
+                    Report(progress, 58, "渲染", "正在生成动画页的形状图片（保留页内动画，共 " + jobs.Count + " 页）…");
+                    animationLayers = OfficeCom.RenderAnimationLayers(source, tempDir, pxW, pxH, jobs, com.Images,
                         delegate (int cur, int total)
                         {
                             Report(progress, 58 + cur * 4 / Math.Max(1, total), "渲染",
-                                "正在导出动画形状 " + cur + "/" + total + " 页…");
+                                "正在处理动画形状 " + cur + "/" + total + " 页…");
                         }, isCancelled);
-                    foreach (string w in shots.Warnings) r.Warnings.Add(w);
-                    shapeShots = shots.Files;
                 }
             }
 
@@ -182,7 +180,7 @@ namespace PPTUOS
 
             Report(progress, 62, "重建", "正在把每页替换为整页图片…");
             FlattenStats fs = FlattenFixer.Apply(pkg, scan, com.Images, opt.JpegQualityMode, progress, isCancelled,
-                shapeShots, opt.KeepTransitions, opt.PreserveAnimations);
+                animationLayers, opt.KeepTransitions, opt.PreserveAnimations);
             foreach (string w in fs.Warnings) r.Warnings.Add(w);
             if (isCancelled != null && isCancelled()) throw new OperationCanceledException();
 
@@ -260,51 +258,6 @@ namespace PPTUOS
                 }
             }
             r.Success = true;
-        }
-
-        /// <summary>为含页内动画的页面生成逐形状导出任务：[幻灯片序号, 形状 id...]。</summary>
-        private static List<int[]> BuildShapeJobs(Package pkg, ScanResult scan)
-        {
-            List<int[]> jobs = new List<int[]>();
-            for (int i = 0; i < scan.SlideParts.Count; i++)
-            {
-                if (i >= scan.SlideEffectCounts.Count || scan.SlideEffectCounts[i] <= 0) continue;
-                string xml = pkg.GetText(scan.SlideParts[i]);
-                if (string.IsNullOrEmpty(xml)) continue;
-                XDocument doc;
-                try { doc = Ox.LoadXml(xml); }
-                catch { continue; }
-                XElement cSld = doc.Root.Element(Ox.P + "cSld");
-                XElement spTree = cSld == null ? null : cSld.Element(Ox.P + "spTree");
-                if (spTree == null) continue;
-                List<int> ids = new List<int>();
-                foreach (XElement child in spTree.Elements())
-                {
-                    string ln = child.Name.LocalName;
-                    if (ln == "nvGrpSpPr" || ln == "grpSpPr") continue;
-                    if (ln == "pic" && IsMediaShape(child)) continue;
-                    XElement cnv = child.Descendants().FirstOrDefault(x => x.Name.LocalName == "cNvPr");
-                    int id;
-                    if (cnv == null || !int.TryParse((string)cnv.Attribute("id") ?? "", out id)) continue;
-                    ids.Add(id);
-                }
-                if (ids.Count == 0) continue;
-                int[] arr = new int[ids.Count + 1];
-                arr[0] = i + 1;
-                ids.CopyTo(arr, 1);
-                jobs.Add(arr);
-            }
-            return jobs;
-        }
-
-        private static bool IsMediaShape(XElement pic)
-        {
-            foreach (XElement d in pic.Descendants())
-            {
-                string ln = d.Name.LocalName;
-                if (ln == "audioFile" || ln == "videoFile") return true;
-            }
-            return false;
         }
 
         private static void RunRemap(Package pkg, FixOptions opt, string outPath, ScanResult scan,

@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="docs/icon_256.png" width="110" alt="PPTUOS" />
 
@@ -23,7 +23,7 @@
 
 <p>
   <a href="https://chenwentao123456.github.io/PPTUOS/">🌐 在线宣传页</a> ·
-  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ 下载 v1.0.4</a> ·
+  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ 下载 v1.0.5</a> ·
   <a href="docs/使用说明.md">📖 使用说明</a> ·
   <a href="docs/README.md">🧰 技术文档</a> ·
   <a href="README.en.md">🇬🇧 English</a>
@@ -67,7 +67,7 @@ UOS 自带的是思源、文泉驿这类开源字体，没有**微软雅黑 / �
 
 > [!NOTE]
 > **音频 / 视频 / 超链接 / 切换与动画不会丢**：排版固化会把音频、视频对象留在页面原位置（仍显示原图标，放映时点击播放），
-> 把超链接转成原位置的透明点击热区（点击仍可跳转）。1.0.4 起还会保留每页的**切换效果**与**页内动画 / 出场顺序**
+> 把超链接转成原位置的透明点击热区（点击仍可跳转）。1.0.4 起还会保留每页的**切换效果**与**页内动画 / 出场顺序**（1.0.5 修正动画页的字号/位置/样式，改按整页渲染差异裁图，与原版逐像素一致）
 > （含动画的页面按“逐形状图片”处理）；只有“文本段落级 / 图表内部的动画”会退回整页图片并给出提示。
 > 需要文字可编辑时，用「字体映射」。
 

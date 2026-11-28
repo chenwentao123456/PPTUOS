@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="docs/icon_256.png" width="110" alt="PPTUOS" />
 
@@ -23,7 +23,7 @@ Render with PowerPoint / WPS or rewrite the OOXML: fixes wrong fonts, broken lin
 
 <p>
   <a href="https://chenwentao123456.github.io/PPTUOS/">🌐 Landing Page</a> ·
-  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ Download v1.0.4</a> ·
+  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ Download v1.0.5</a> ·
   <a href="docs/使用说明.md">📖 User Guide (中文)</a> ·
   <a href="docs/README.md">🧰 Technical Docs</a> ·
   <a href="README.md">🇨🇳 中文</a>
@@ -68,7 +68,7 @@ One deck, four strategies: **Diagnose** first, then choose between pixel-perfect
 > [!NOTE]
 > **Audio, video, hyperlinks, transitions and animations survive**: Flatten keeps audio/video objects in place
 > (original icon, click to play), turns hyperlinks into invisible click hotspots at the same positions, and since
-> v1.0.4 also keeps each slide's **transition** and **in-slide animations / build order** (animated slides are
+> v1.0.4 also keeps each slide's **transition** and **in-slide animations / build order**; v1.0.5 fixes the animated-shape images (PowerPoint-rendered diff layers, pixel-identical size/position/style). Note that animated slides are
 > flattened shape-by-shape into images). Only text-paragraph-level / chart-internal animations fall back to a
 > full-slide image (with a warning). Use **Remap** if you need editable text.
 

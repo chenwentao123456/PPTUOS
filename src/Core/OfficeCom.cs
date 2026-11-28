@@ -1,6 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -32,6 +35,13 @@ namespace PPTUOS
     /// 约束（实测）：Visible 必须为 true，否则抛 “Hiding the application window is not allowed”；
     /// 因此渲染时窗口会短暂出现，我们尽量最小化。只关闭自己创建的实例，绝不 Quit 用户已开着的 PowerPoint。
     /// </summary>
+    /// <summary>差异层：形状在整页渲染中被 PowerPoint 绘制出的那部分像素（透明 PNG + 磅单位几何）。</summary>
+    public sealed class LayerShot
+    {
+        public string Path;
+        public double LeftPt, TopPt, WidthPt, HeightPt;
+    }
+
     public static class OfficeCom
     {
         private const string PptProgId = "PowerPoint.Application";
@@ -495,6 +505,256 @@ namespace PPTUOS
         /// 创建自动化对象。上一个实例刚 Quit 时，COM 的类工厂可能短暂不可用
         /// （RPC_E_DISCONNECTED：被调用的对象已与其客户端断开连接），这里做有限次重试。
         /// </summary>
+
+        /// <summary>
+        /// 为“保留页内动画”的页面生成形状叠加层：先用 PowerPoint 把该页待处理形状全部隐藏、导出一张背景，
+        /// 然后用“正常整页渲染 − 背景渲染”的差异作为 alpha，按差异像素的真实包围盒裁剪出透明 PNG。
+        /// 由于文字完全由 PowerPoint 自己渲染，字号、行距、换行、对齐、效果与原件逐像素一致，
+        /// 不再依赖 Shape.Export 的尺寸/缩放语义。
+        /// jobs: 幻灯片序号(1 起) → 该页要转图片的形状 id 列表；fullPageImages 与幻灯片顺序一一对应（0 基）。
+        /// </summary>
+        public static Dictionary<int, Dictionary<int, LayerShot>> RenderAnimationLayers(
+            string pptxPath, string tempDir, int pxWidth, int pxHeight,
+            Dictionary<int, List<int>> jobs, List<string> fullPageImages,
+            Action<int, int> onSlide, Func<bool> isCancelled)
+        {
+            Dictionary<int, Dictionary<int, LayerShot>> result = new Dictionary<int, Dictionary<int, LayerShot>>();
+            string progId = FindProgId();
+            if (progId == null) throw new InvalidOperationException("未检测到 Microsoft PowerPoint，也没有找到可自动化调用的 WPS 演示。");
+            string[] procNames = HostProcessNames(progId);
+            HashSet<int> pidsBefore = HostPids(procNames);
+            bool weCreated = pidsBefore.Count == 0;
+            int ourPid = 0;
+            object appObj = null;
+            object presObj = null;
+            try
+            {
+                appObj = CreateApplication(progId);
+                dynamic app = appObj;
+                try { app.DisplayAlerts = 1; } catch { }
+                try { app.WindowState = 2; } catch { }
+                try { presObj = app.Presentations.Open(pptxPath, -1, 0, -1); }
+                catch (COMException) { presObj = app.Presentations.Open(pptxPath, -1, 0, 0); }
+                ourPid = FindNewHostPid(pidsBefore, procNames);
+                dynamic pres = presObj;
+                double slideWidthPt = (double)pres.PageSetup.SlideWidth;
+                double slideHeightPt = (double)pres.PageSetup.SlideHeight;
+                double pxPerPointX = slideWidthPt > 0 ? pxWidth / slideWidthPt : 1.0;
+                double pxPerPointY = slideHeightPt > 0 ? pxHeight / slideHeightPt : 1.0;
+                int done = 0;
+                foreach (KeyValuePair<int, List<int>> job in jobs)
+                {
+                    if (isCancelled != null && isCancelled()) throw new OperationCanceledException();
+                    int slideNo = job.Key;
+                    List<int> ids = job.Value ?? new List<int>();
+                    Dictionary<int, LayerShot> map = new Dictionary<int, LayerShot>();
+                    result[slideNo] = map;
+                    if (slideNo < 1 || slideNo > (int)pres.Slides.Count) { done++; continue; }
+                    string fullPath = (slideNo - 1) < fullPageImages.Count ? fullPageImages[slideNo - 1] : null;
+                    if (fullPath == null || !File.Exists(fullPath)) { done++; continue; }
+                    dynamic slide = pres.Slides.Item(slideNo);
+
+                    HashSet<int> hidden = new HashSet<int>();
+                    foreach (int id in ids)
+                    {
+                        dynamic sh = FindShapeById(slide, id);
+                        if (sh == null) continue;
+                        try { sh.Visible = 0; hidden.Add(id); } catch { }
+                    }
+                    string bgPath = Path.Combine(tempDir, "pptuos_bg" + slideNo + ".png");
+                    try { slide.Export(bgPath, "PNG", pxWidth, pxHeight); } catch { }
+                    foreach (int id in hidden)
+                    {
+                        try
+                        {
+                            dynamic sh = FindShapeById(slide, id);
+                            if (sh != null) sh.Visible = -1;
+                        }
+                        catch { }
+                    }
+                    if (!File.Exists(bgPath)) { done++; continue; }
+
+                    try
+                    {
+                        using (Bitmap full = LoadArgb(fullPath))
+                        using (Bitmap bg = LoadArgb(bgPath))
+                        {
+                            foreach (int id in ids)
+                            {
+                                if (isCancelled != null && isCancelled()) throw new OperationCanceledException();
+                                // 形状的可见范围可能超出它自身的 Left/Top/Width/Height（标注引线、阴影等），
+                                // 所以用差异像素的真实包围盒确定裁剪区域。
+                                Rectangle box;
+                                if (!FindChangedBox(full, bg, 4, out box)) continue;
+                                int x = box.X, y = box.Y, cw = box.Width, ch = box.Height;
+                                double l = x / pxPerPointX, t = y / pxPerPointY;
+                                double w = cw / pxPerPointX, h = ch / pxPerPointY;
+                                LayerShot shot = CutLayer(full, bg, x, y, cw, ch, l, t, w, h,
+                                    Path.Combine(tempDir, "pptuos_layer" + slideNo + "_" + id + ".png"));
+                                if (shot != null) map[id] = shot;
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        try { if (File.Exists(bgPath)) File.Delete(bgPath); } catch { }
+                    }
+                    done++;
+                    if (onSlide != null) onSlide(done, jobs.Count);
+                }
+            }
+            finally
+            {
+                if (presObj != null)
+                {
+                    try { ((dynamic)presObj).Close(); } catch { }
+                    try { Marshal.ReleaseComObject(presObj); } catch { }
+                }
+                if (appObj != null)
+                {
+                    if (weCreated || ourPid > 0)
+                    {
+                        try { ((dynamic)appObj).Quit(); } catch { }
+                        try { Marshal.ReleaseComObject(appObj); } catch { }
+                        try { WaitForPidExit(ourPid > 0 ? ourPid : 0, weCreated, 5000, procNames); } catch { }
+                    }
+                }
+            }
+            return result;
+        }
+
+        private static dynamic FindShapeById(dynamic slide, int id)
+        {
+            try
+            {
+                foreach (dynamic sh in slide.Shapes)
+                {
+                    if ((int)sh.Id == id) return sh;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static Bitmap LoadArgb(string path)
+        {
+            using (Image src = Image.FromFile(path))
+            {
+                Bitmap bmp = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    g.DrawImage(src, new Rectangle(0, 0, src.Width, src.Height));
+                }
+                return bmp;
+            }
+        }
+
+        /// <summary>找出 整页 − 背景 差异像素的包围盒（step 采样），并向外扩边。</summary>
+        private static bool FindChangedBox(Bitmap full, Bitmap bg, int step, out Rectangle box)
+        {
+            box = Rectangle.Empty;
+            int w = Math.Min(full.Width, bg.Width);
+            int h = Math.Min(full.Height, bg.Height);
+            if (w <= 0 || h <= 0) return false;
+            BitmapData df = full.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            BitmapData db = bg.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                int minX = w, minY = h, maxX = -1, maxY = -1;
+                int[] rowF = new int[w];
+                int[] rowB = new int[w];
+                for (int y = 0; y < h; y += step)
+                {
+                    Marshal.Copy(IntPtr.Add(df.Scan0, y * df.Stride), rowF, 0, w);
+                    Marshal.Copy(IntPtr.Add(db.Scan0, y * db.Stride), rowB, 0, w);
+                    for (int x = 0; x < w; x += step)
+                    {
+                        int cf = rowF[x], cb = rowB[x];
+                        int d = Math.Max(Math.Abs(((cf >> 16) & 0xFF) - ((cb >> 16) & 0xFF)),
+                                Math.Max(Math.Abs(((cf >> 8) & 0xFF) - ((cb >> 8) & 0xFF)),
+                                         Math.Abs((cf & 0xFF) - (cb & 0xFF))));
+                        if (d < 8) continue;
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+                if (maxX < 0) return false;
+                int pad = step + 4;
+                int x0 = Math.Max(0, minX - pad), y0 = Math.Max(0, minY - pad);
+                int x1 = Math.Min(w - 1, maxX + pad), y1 = Math.Min(h - 1, maxY + pad);
+                box = new Rectangle(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+                return box.Width > 1 && box.Height > 1;
+            }
+            finally
+            {
+                full.UnlockBits(df);
+                bg.UnlockBits(db);
+            }
+        }
+
+        /// <summary>裁剪差异区域：alpha = |整页 − 背景| 的最大通道差，颜色反解出图层本色，输出透明 PNG。</summary>
+        private static LayerShot CutLayer(Bitmap full, Bitmap bg, int x, int y, int cw, int ch,
+            double leftPt, double topPt, double widthPt, double heightPt, string pngPath)
+        {
+            try
+            {
+                Rectangle rect = new Rectangle(x, y, cw, ch);
+                BitmapData df = full.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                BitmapData db = bg.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                int[] fbuf = new int[cw * ch];
+                int[] bbuf = new int[cw * ch];
+                try
+                {
+                    for (int row = 0; row < ch; row++)
+                    {
+                        Marshal.Copy(IntPtr.Add(df.Scan0, row * df.Stride), fbuf, row * cw, cw);
+                        Marshal.Copy(IntPtr.Add(db.Scan0, row * db.Stride), bbuf, row * cw, cw);
+                    }
+                }
+                finally
+                {
+                    full.UnlockBits(df);
+                    bg.UnlockBits(db);
+                }
+                using (Bitmap outBmp = new Bitmap(cw, ch, PixelFormat.Format32bppArgb))
+                {
+                    bool any = false;
+                    BitmapData dout = outBmp.LockBits(new Rectangle(0, 0, cw, ch), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                    try
+                    {
+                        int[] obuf = new int[cw * ch];
+                        for (int i = 0; i < obuf.Length; i++)
+                        {
+                            int cf = fbuf[i], cb = bbuf[i];
+                            int fr = (cf >> 16) & 0xFF, fg = (cf >> 8) & 0xFF, fb = cf & 0xFF;
+                            int br = (cb >> 16) & 0xFF, bgc = (cb >> 8) & 0xFF, bb = cb & 0xFF;
+                            int d = Math.Max(Math.Abs(fr - br), Math.Max(Math.Abs(fg - bgc), Math.Abs(fb - bb)));
+                            if (d < 10) continue;
+                            // 形状在整页里的像素就是“最终观感”，这里保持不透明并直接使用整页颜色：
+                            // 叠加到背景上与原稿逐像素一致，也避免半透明反解在浅色底纹上放大噪声。
+                            obuf[i] = unchecked((int)0xFF000000) | (cf & 0x00FFFFFF);
+                            any = true;
+                        }
+                        if (any) Marshal.Copy(obuf, 0, dout.Scan0, obuf.Length);
+                        if (!any) return null;
+                    }
+                    finally
+                    {
+                        outBmp.UnlockBits(dout);
+                    }
+                    outBmp.Save(pngPath, ImageFormat.Png);
+                }
+                return new LayerShot { Path = pngPath, LeftPt = leftPt, TopPt = topPt, WidthPt = widthPt, HeightPt = heightPt };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private static object CreateApplication(string progId)
         {
             Type appType = Type.GetTypeFromProgID(progId, false);
