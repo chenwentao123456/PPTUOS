@@ -560,12 +560,12 @@
       <div class="sec-head reveal">
         <div class="kicker">快速开始</div>
         <h2>三步，把 PPT 变成 UOS 能看的版本</h2>
-        <p>不需要安装，下载解压即可用。处理全部在本机完成，不联网、不上传文件。</p>
+        <p>不需要安装，下载后双击即用。处理全部在本机完成，不联网、不上传文件。</p>
       </div>
       <div class="steps">
         <div class="step reveal d1">
-          <h3>下载并解压</h3>
-          <p>从 Release 页下载 <span class="inline-code">PPTUOS-1.0.2-win-signed.zip</span>，解压到桌面或任意目录。</p>
+          <h3>下载主程序</h3>
+          <p>从 Release 页下载 <span class="inline-code">PPTUOS.exe</span>（单个 exe，免安装）和 <span class="inline-code">使用说明.md</span>；需要批量处理时再下 <span class="inline-code">PPTUOS-cli.exe</span>。</p>
         </div>
         <div class="step reveal d2">
           <h3>拖入 PPT，选模式</h3>
@@ -576,7 +576,7 @@
           <p>产物默认与原文件同目录（文件名带 <span class="inline-code">_UOS</span>）。用「字体随行包」时，在 UOS 上执行 <span class="inline-code">bash install-fonts.sh</span>。</p>
         </div>
       </div>
-      <div class="tip reveal"><span>💡</span><span><b>小提示：</b>不要从聊天工具里直接“打开”下载的 exe（可能继承受限权限导致写文件被拒）。解压后用资源管理器双击运行最稳；若输出目录不可写，1.0.1 起会自动换到可写目录并提示。</span></div>
+      <div class="tip reveal"><span>💡</span><span><b>小提示：</b>不要从聊天工具里直接“打开”下载的 exe（可能继承受限权限导致写文件被拒）。把 exe 放到桌面或「文档」再用资源管理器双击运行最稳；若输出目录不可写，1.0.1 起会自动换到可写目录并提示。</span></div>
     </div>
   </section>
 
@@ -585,7 +585,7 @@
       <div class="download-card reveal">
         <div>
           <h2>下载 PPTUOS 1.0.2</h2>
-          <p>Windows 10 / 11 单文件免安装。支持 PowerPoint 与 WPS 演示两种自动化宿主；四种模式、批量处理、中文界面。</p>
+          <p>Windows 10 / 11 单文件免安装。Release 提供三个文件：主程序 <span class="inline-code">PPTUOS.exe</span>、命令行版 <span class="inline-code">PPTUOS-cli.exe</span>、说明 <span class="inline-code">使用说明.md</span>。支持 PowerPoint 与 WPS 演示两种自动化宿主；四种模式、批量处理、中文界面。</p>
           <div class="cta-row">
             <a class="btn btn-light" href="https://github.com/chenwentao123456/PPTUOS/releases/latest">↓ 下载最新版</a>
             <a class="btn btn-outline" href="https://github.com/chenwentao123456/PPTUOS">GitHub 仓库</a>
@@ -593,10 +593,10 @@
         </div>
         <ul class="dl-list">
           <li><b>版本</b><span>1.0.2（2026-11-28）</span></li>
-          <li><b>体积</b><span>发布包约 611 KB</span></li>
+          <li><b>体积</b><span>主程序约 310 KB，命令行版约 172 KB</span></li>
           <li><b>运行环境</b><span>.NET Framework 4.x（系统自带）</span></li>
           <li><b>许可</b><span>MIT</span></li>
-          <li><b>校验</b><span>包内附 SHA256SUMS.txt</span></li>
+          <li><b>校验</b><span>exe 带数字签名，可右键属性查看</span></li>
         </ul>
       </div>
     </div>
@@ -626,7 +626,7 @@
       </details>
       <details class="faq reveal">
         <summary>为什么 Windows 提示「未知发布者」或 SmartScreen 拦截？</summary>
-        <p>exe 使用自签名证书（发布者 chenwentao123456）签名，zip 内附公钥 .cer。导入到「受信任的根证书颁发机构 / 受信任的发布者」后本机显示为已验证，其他电脑仍会提示未知发布者——这是自签名的固有局限，彻底解决需要 OV/EV 代码签名证书。程序本身不联网、不写系统目录，可放心加入信任。</p>
+        <p>exe 使用自签名证书（发布者 chenwentao123456）签名，公钥在仓库 <span class="inline-code">tools/certs/pptuos-dev.cer</span>。导入到「受信任的根证书颁发机构 / 受信任的发布者」后本机显示为已验证，其他电脑仍会提示未知发布者——这是自签名的固有局限，彻底解决需要 OV/EV 代码签名证书。程序本身不联网、不写系统目录，可放心加入信任。</p>
       </details>
       <details class="faq reveal">
         <summary>可以从源码自己构建吗？</summary>
