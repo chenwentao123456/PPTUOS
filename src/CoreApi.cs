@@ -24,6 +24,9 @@ namespace PPTUOS
         public int JpegQuality = 92;
         public bool BackupEditable = true;    // Flatten：另存原始可编辑副本
         public bool ExportPdf;                // Flatten：同时导出 PDF
+        public bool KeepTransitions = true;   // Flatten：保留每页切换效果（不依赖形状，安全）
+        public bool PreserveAnimations = true; // Flatten：逐形状转图片，保留页内动画与出场顺序
+        public bool ExportVideo;              // Flatten：同时导出 MP4（完整保留切换/动画/音频）
         public bool FixLineSpacing = true;    // Remap：固定磅值行距 -> 倍数行距
         public bool LockAutoFit = true;       // Remap：spAutoFit -> noAutofit
         public string SingleFamily;           // Remap：全文统一到该字体（null/空=按映射表）
@@ -105,6 +108,12 @@ namespace PPTUOS
         public int AutoFitCount;                // 扫描到的自动调整文本框处数（错位风险）
         public int MediaObjects;                // 扫描到的音频/视频对象数（排版固化会保留图标与点击播放）
         public int Hyperlinks;                  // 扫描到的超链接处数（排版固化为透明热区）
+        public int TransitionSlides;            // 扫描到的含切换效果的页数
+        public int AnimatedSlides;              // 扫描到的含页内动画的页数
+        public int AnimationEffects;            // 扫描到的页内动画效果个数
+        public int SlidesAnimKept;              // 排版固化时保留动画的页数（逐形状图片化或字体映射）
+        public int SlidesAnimFallback;          // 含动画但无法保留、退回整页图片的页数
+        public int ShapeFlattenedSlides;        // 逐形状图片化的页数（保留动画且视觉一致）
         public long OutputBytes;
         public string SlideSize = "";           // "16:9 (13.333in x 7.5in)"
         public string OfficeHost = "";          // "PowerPoint 16.0" / "WPS" / ""
@@ -128,6 +137,8 @@ namespace PPTUOS
             if (SlidesTotal > 0) sb.AppendLine("页数：" + SlidesTotal);
             if (MediaObjects > 0 || Hyperlinks > 0)
                 sb.AppendLine("音频/视频：" + MediaObjects + " 个    超链接：" + Hyperlinks + " 处");
+            if (TransitionSlides > 0 || AnimatedSlides > 0 || AnimationEffects > 0)
+                sb.AppendLine("切换效果：" + TransitionSlides + " 页    页内动画：" + AnimatedSlides + " 页（" + AnimationEffects + " 个效果）");
             sb.AppendLine("字体种类：" + Fonts.Count + "    高风险字体：" + HighRiskCount);
             sb.AppendLine();
 
@@ -177,6 +188,9 @@ namespace PPTUOS
                 sb.AppendLine("【处理结果】");
                 sb.AppendLine("  总页数：" + SlidesTotal + "，已处理：" + SlidesFlattened +
                               (SlidesFallback > 0 ? "，未处理（保留原页）：" + SlidesFallback : ""));
+                if (SlidesAnimKept > 0 || SlidesAnimFallback > 0)
+                    sb.AppendLine("  保留动画页：" + SlidesAnimKept +
+                                  (SlidesAnimFallback > 0 ? "，动画无法保留（整页图片）：" + SlidesAnimFallback : ""));
                 if (OutputBytes > 0) sb.AppendLine("  输出体积：" + FormatBytes(OutputBytes));
                 sb.AppendLine();
             }
@@ -227,6 +241,9 @@ namespace PPTUOS
                           "　<b>高风险：</b>" + HighRiskCount +
                           (MediaObjects > 0 || Hyperlinks > 0
                               ? "　<b>音频/视频：</b>" + MediaObjects + "　<b>超链接：</b>" + Hyperlinks
+                              : "") +
+                          (TransitionSlides > 0 || AnimatedSlides > 0
+                              ? "　<b>切换：</b>" + TransitionSlides + " 页　<b>页内动画：</b>" + AnimatedSlides + " 页（" + AnimationEffects + " 个）"
                               : "") + "</p>");
 
             if (Fonts.Count > 0)
@@ -260,6 +277,8 @@ namespace PPTUOS
                 sb.AppendLine("<h2 style=\"font-size:16px\">处理结果</h2><p class=\"meta\">总页数 " + SlidesTotal +
                               "，已处理 " + SlidesFlattened +
                               (SlidesFallback > 0 ? "，保留原页 " + SlidesFallback : "") +
+                              (SlidesAnimKept > 0 ? "，保留动画页 " + SlidesAnimKept : "") +
+                              (SlidesAnimFallback > 0 ? "，动画退回整页图片 " + SlidesAnimFallback : "") +
                               (OutputBytes > 0 ? "　输出体积 " + FormatBytes(OutputBytes) : "") + "</p>");
             }
 

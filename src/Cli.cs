@@ -131,6 +131,9 @@ namespace PPTUOS
             if (HasFlag(args, "--all-fonts")) opt.FontPackAll = true;
             if (HasFlag(args, "--no-line-fix")) opt.FixLineSpacing = false;
             if (HasFlag(args, "--no-lock-autofit")) opt.LockAutoFit = false;
+            if (HasFlag(args, "--no-transitions")) opt.KeepTransitions = false;
+            if (HasFlag(args, "--no-animations")) opt.PreserveAnimations = false;
+            if (HasFlag(args, "--video")) opt.ExportVideo = true;
             opt.SingleFamily = GetOption(args, "--single-family");
             opt.MappingPath = GetOption(args, "--mapping");
             opt.UosFontListPath = GetOption(args, "--uos-fonts");
@@ -257,6 +260,9 @@ namespace PPTUOS
             Console.WriteLine("  --uos-fonts FILE 自定义 UOS 字体清单（check-fonts.sh 的输出）");
             Console.WriteLine("  --no-line-fix    不修正固定磅值行距");
             Console.WriteLine("  --no-lock-autofit 不锁定“根据文字调整形状大小”");
+            Console.WriteLine("  --no-transitions 固化时不保留每页切换效果");
+            Console.WriteLine("  --no-animations  固化时不保留页内动画（默认逐形状转图片保留出场顺序）");
+            Console.WriteLine("  --video          固化时同时导出 MP4（完整保留切换、动画与音频，需要 PowerPoint）");
             Console.WriteLine("  --suffix TEXT    输出文件名后缀（默认 _UOS）");
             Console.WriteLine();
             Console.WriteLine("其他：");

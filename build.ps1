@@ -34,6 +34,11 @@ if ($Cli) {
 } else {
     if ($Gui) {
         [void]$src.Add((Join-Path $root "src\StubEngine.cs"))
+        # GUI dev build 也编入 Core：CLI/GUI 直接用 OfficeCom 等辅助类
+        $core = Join-Path $root "src\Core"
+        if (Test-Path $core) {
+            Get-ChildItem $core -Filter *.cs | Sort-Object Name | ForEach-Object { [void]$src.Add($_.FullName) }
+        }
     } else {
         [void]$src.Add((Join-Path $root "src\Engine.cs"))
         $core = Join-Path $root "src\Core"

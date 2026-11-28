@@ -11,6 +11,8 @@ namespace PPTUOS
 {
     public static class Engine
     {
+        public const string Version = "1.0.4-dev（模拟引擎）";
+
         public static string EnvironmentSummary()
         {
             return "【GUI 开发构建】使用模拟引擎，真实引擎请运行 build.ps1 完整构建";
@@ -31,6 +33,33 @@ namespace PPTUOS
         {
             if (log != null) log("模拟引擎：自检跳过（-Gui 构建）");
             return 0;
+        }
+
+        // GUI 会用到的写入辅助（真实实现见 Engine.cs；这里提供同签名的最小实现）。
+        public static bool IsDirWritable(string dir)
+        {
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string probe = Path.Combine(dir, "_w.tmp");
+                File.WriteAllText(probe, "x");
+                File.Delete(probe);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static string DescribeWriteDenied(string path, Exception ex)
+        {
+            return "无法写入 " + path + "（" + ex.Message + "）。请换一个可写目录，或把程序复制到桌面后重试。";
+        }
+
+        public static string ChooseWritableDir(string preferred, List<string> warnings, string what)
+        {
+            if (!string.IsNullOrEmpty(preferred) && IsDirWritable(preferred)) return preferred;
+            string fallback = Path.Combine(Path.GetTempPath(), "PPTUOS");
+            if (warnings != null) warnings.Add((what ?? "输出") + "目录不可写，已改用 " + fallback);
+            return fallback;
         }
 
         private static FileResult BuildFake(string path, FixOptions opt, FixMode mode,

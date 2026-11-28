@@ -93,6 +93,8 @@ namespace PPTUOS
         private RadioButton _rdoPng;
         private RadioButton _rdoJpg;
         private CheckBox _chkPdf;
+        private CheckBox _chkTransitions;
+        private CheckBox _chkAnimations;
         private CheckBox _chkFlattenBackup;
         private Panel _flattenWarn;
 
@@ -679,10 +681,12 @@ namespace PPTUOS
             AddOptionRow(panel, MakeRow(RowLabel("图片格式："), _rdoPng, _rdoJpg), 6);
 
             _chkPdf = MakeCheck("同时导出 PDF 版本", false);
-            AddOptionRow(panel, MakeRow(_chkPdf), 4);
+            _chkTransitions = MakeCheck("保留切换效果", true);
+            _chkAnimations = MakeCheck("保留页内动画", true);
+            AddOptionRow(panel, MakeRow(_chkPdf, _chkTransitions), 4);
 
             _chkFlattenBackup = MakeCheck("保留原始可编辑副本（推荐）", true);
-            AddOptionRow(panel, MakeRow(_chkFlattenBackup), 8);
+            AddOptionRow(panel, MakeRow(_chkAnimations, _chkFlattenBackup), 8);
             return panel;
         }
 
@@ -1877,6 +1881,8 @@ namespace PPTUOS
                     options.Dpi = dpi;
                     options.JpegQualityMode = _rdoJpg.Checked;
                     options.ExportPdf = _chkPdf.Checked;
+                    options.KeepTransitions = _chkTransitions.Checked;
+                    options.PreserveAnimations = _chkAnimations.Checked;
                     options.BackupEditable = _chkFlattenBackup.Checked;
                     break;
 

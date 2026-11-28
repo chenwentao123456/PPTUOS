@@ -16,6 +16,9 @@ namespace PPTUOS
         public int MediaKept;          // 保留在页面上的音频/视频对象数
         public int LinksKept;          // 转成透明热区的超链接数
         public int InteractiveSkipped; // 因位于组合内而未能保留的音频/视频数
+        public int ShapeSlides;        // 逐形状图片化（保留动画）的页数
+        public int ShapeFallback;      // 有动画但退回整页图片的页数
+        public int TransitionsKept;    // 保留切换效果的页数
         public readonly List<string> Warnings = new List<string>();
     }
 
@@ -27,7 +30,10 @@ namespace PPTUOS
     public static class FlattenFixer
     {
         public static FlattenStats Apply(Package pkg, ScanResult scan, List<string> imagePaths, bool useJpeg,
-                                          Action<ProgressInfo> progress, Func<bool> isCancelled)
+                                          Action<ProgressInfo> progress, Func<bool> isCancelled,
+                                          Dictionary<int, Dictionary<int, string>> shapeShots = null,
+                                          bool keepTransitions = false,
+                                          bool preserveAnimations = false)
         {
             FlattenStats stats = new FlattenStats();
             if (scan.SlideCxEmu <= 0 || scan.SlideCyEmu <= 0)
@@ -41,6 +47,27 @@ namespace PPTUOS
             {
                 if (isCancelled != null && isCancelled()) break;
                 string slidePart = scan.SlideParts[i];
+
+                // ---- 优先尝试“逐形状图片化”：保留页内动画（p:timing 里的 spid 不变）
+                // 只有真正的入场/强调/退出效果才算动画；音频/视频的自动播放时序（p:timing 里的 media 节点）不算，
+                // 这类页面仍走整页图片，但下面会保留媒体时序。
+                bool hasAnim = i < scan.SlideEffectCounts.Count && scan.SlideEffectCounts[i] > 0;
+                Dictionary<int, string> shots = null;
+                if (preserveAnimations && hasAnim && shapeShots != null)
+                    shapeShots.TryGetValue(i + 1, out shots);
+                if (preserveAnimations && hasAnim && shots != null && shots.Count > 0)
+                {
+                    if (TryApplyShapeMode(pkg, scan, i, shots, keepTransitions, stats))
+                    {
+                        if (progress != null)
+                            progress(new ProgressInfo(60 + (i + 1) * 35 / Math.Max(1, count), "重建",
+                                "已保留第 " + (i + 1) + "/" + count + " 页的动画（逐形状图片化）"));
+                        continue;
+                    }
+                    stats.ShapeFallback++;
+                    stats.Warnings.Add("第 " + (i + 1) + " 页动画引用了文本段落/图表内部元素或形状导出失败，已退回整页图片（动画不保留）。");
+                }
+
                 string imgPath = (imagePaths != null && i < imagePaths.Count) ? imagePaths[i] : null;
                 bool hasImage = imgPath != null && File.Exists(imgPath);
                 if (!hasImage)
@@ -163,10 +190,17 @@ namespace PPTUOS
 
                 // 把保留的音频/视频与超链接热区叠在整页图片之上（热区放最后，确保点击命中）
                 int nextShapeId = 3;
+                Dictionary<int, int> mediaIdMap = new Dictionary<int, int>();
                 foreach (XElement e in keepMedia)
                 {
                     XElement cnv = e.Descendants().FirstOrDefault(x => x.Name.LocalName == "cNvPr");
-                    if (cnv != null) cnv.SetAttributeValue("id", (nextShapeId++).ToString(CultureInfo.InvariantCulture));
+                    if (cnv != null)
+                    {
+                        int oldId;
+                        if (int.TryParse((string)cnv.Attribute("id"), NumberStyles.Integer, CultureInfo.InvariantCulture, out oldId) && !mediaIdMap.ContainsKey(oldId))
+                            mediaIdMap[oldId] = nextShapeId;
+                        cnv.SetAttributeValue("id", (nextShapeId++).ToString(CultureInfo.InvariantCulture));
+                    }
                     foreach (XElement ph in e.Descendants().Where(x => x.Name.LocalName == "ph").ToList()) ph.Remove();
                     spTree.Add(e);
                 }
@@ -177,12 +211,36 @@ namespace PPTUOS
                     spTree.Add(h);
                 }
 
-                // 删除动画/切换（引用的形状已不存在，保留会导致 PowerPoint 提示修复）
+                // 动画时间轴：若页面只有媒体播放时序（目标全是保留下来的音频/视频），保留它，
+                // 这样自动播放/点击播放仍然可用；其它情况（引用了已删除的形状）必须删除。
+                // 切换效果不引用形状，按 keepTransitions 保留。
+                bool timingOnlyMedia = preserveAnimations && HasOnlyMediaTiming(scan, i, mediaIdMap);
                 List<XElement> removeRoot = new List<XElement>();
                 foreach (XElement child in doc.Root.Elements())
                 {
                     string ln = child.Name.LocalName;
-                    if (ln == "timing" || ln == "transition") removeRoot.Add(child);
+                    if (ln == "timing")
+                    {
+                        if (!timingOnlyMedia) removeRoot.Add(child);
+                    }
+                    else if (ln == "transition")
+                    {
+                        if (keepTransitions) stats.TransitionsKept++;
+                        else removeRoot.Add(child);
+                    }
+                }
+                // 保留媒体时序时，形状 id 已重排，把 timing 里的 spid 一起改成新 id。
+                if (timingOnlyMedia)
+                {
+                    foreach (XElement tgt in doc.Root.Descendants())
+                    {
+                        if (tgt.Name.LocalName != "spTgt") continue;
+                        XAttribute spid = tgt.Attribute("spid");
+                        if (spid == null) continue;
+                        int oldId;
+                        if (int.TryParse(spid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out oldId) && mediaIdMap.ContainsKey(oldId))
+                            spid.Value = mediaIdMap[oldId].ToString(CultureInfo.InvariantCulture);
+                    }
                 }
                 foreach (XElement e in removeRoot) e.Remove();
                 // 删除 cSld 里的其他内容（如 old shapes 之外的自定义数据）
@@ -209,6 +267,149 @@ namespace PPTUOS
                         "已固化第 " + (i + 1) + "/" + count + " 页"));
             }
             return stats;
+        }
+
+        /// <summary>
+        /// 逐形状图片化：把每个顶层形状换成同 id、同位置尺寸的图片，保留 p:timing（动画/出场顺序）与 p:transition。
+        /// 任一形状无法映射（组合内部动画、文本段落/图表内部引用、缺少导出图）时返回 false，由调用方退回整页图片。
+        /// </summary>
+        private static bool TryApplyShapeMode(Package pkg, ScanResult scan, int slideIndex,
+            Dictionary<int, string> shots, bool keepTransitions, FlattenStats stats)
+        {
+            string slidePart = scan.SlideParts[slideIndex];
+            string xml = pkg.GetText(slidePart);
+            if (string.IsNullOrEmpty(xml)) return false;
+            XDocument doc;
+            try { doc = Ox.LoadXml(xml); }
+            catch { return false; }
+            XElement cSld = doc.Root.Element(Ox.P + "cSld");
+            if (cSld == null) return false;
+            XElement spTree = cSld.Element(Ox.P + "spTree");
+            if (spTree == null) return false;
+
+            XElement timing = doc.Root.Elements().FirstOrDefault(x => x.Name.LocalName == "timing");
+            if (timing == null) return false;
+
+            // 段落级/图表内部动画（txEl、graphicEl）无法用整形状图片保留
+            foreach (XElement d in timing.Descendants())
+            {
+                string ln = d.Name.LocalName;
+                if (ln == "txEl" || ln == "graphicEl") return false;
+            }
+
+            List<XElement> top = new List<XElement>();
+            HashSet<int> topIds = new HashSet<int>();
+            HashSet<int> mediaIds = new HashSet<int>();
+            if (!CollectTopShapes(spTree, top, topIds, mediaIds)) return false;
+
+            // 动画目标必须都是顶层形状或保留的媒体对象（组合内部形状会失败）
+            HashSet<int> targets = slideIndex < scan.SlideAnimTargets.Count
+                ? scan.SlideAnimTargets[slideIndex] : new HashSet<int>();
+            foreach (int t in targets)
+                if (!topIds.Contains(t)) return false;
+
+            // 每个非媒体顶层形状都要有可用的导出图和自身 xfrm
+            foreach (XElement child in top)
+            {
+                int id = ShapeId(child);
+                if (id < 0) return false;
+                if (mediaIds.Contains(id)) continue;
+                string path;
+                if (!shots.TryGetValue(id, out path) || !File.Exists(path)) return false;
+                if (child.Name.LocalName == "grpSp") return false;
+                if (FirstOwnXfrm(child) == null) return false;
+            }
+
+            string relsPart = SlideRelsPath(slidePart);
+            XDocument rels = LoadOrCreateRels(pkg, relsPart);
+            List<KeyValuePair<XElement, XElement>> replacements = new List<KeyValuePair<XElement, XElement>>();
+            foreach (XElement child in top)
+            {
+                int id = ShapeId(child);
+                if (mediaIds.Contains(id)) continue;
+                string path = shots[id];
+                XElement cnv = child.Descendants().First(x => x.Name.LocalName == "cNvPr");
+                string name = (string)cnv.Attribute("name") ?? ("形状 " + id);
+                string mediaName = NextMediaName(pkg, "ppt/media/pptuos_sh" + (slideIndex + 1) + "_" + id + ".png");
+                pkg.SetBytes(mediaName, File.ReadAllBytes(path));
+                string rid = NextRelId(rels);
+                rels.Root.Add(new XElement(Ox.Rel + "Relationship",
+                    new XAttribute("Id", rid),
+                    new XAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"),
+                    new XAttribute("Target", "../media/" + Path.GetFileName(mediaName))));
+                XElement xfrm = FirstOwnXfrm(child);
+                // p:pic 的 spPr 内必须是 a:xfrm；表格/图表等 graphicFrame 自身的 xfrm 是 p:xfrm，
+                // 直接克隆会带错命名空间（PowerPoint 忽略图片几何 → 页面变白），这里重建为 a:xfrm。
+                XElement aXfrm = new XElement(Ox.A + "xfrm");
+                foreach (XAttribute attr in xfrm.Attributes()) aXfrm.SetAttributeValue(attr.Name, attr.Value);
+                foreach (XElement ge in xfrm.Elements()) aXfrm.Add(new XElement(ge));
+                XElement hlink = cnv.Element(Ox.A + "hlinkClick");
+                XElement pic = new XElement(Ox.P + "pic",
+                    new XElement(Ox.P + "nvPicPr",
+                        new XElement(Ox.P + "cNvPr",
+                            new XAttribute("id", id.ToString(CultureInfo.InvariantCulture)),
+                            new XAttribute("name", name),
+                            hlink != null ? new XElement(hlink) : null),
+                        new XElement(Ox.P + "cNvPicPr"),
+                        new XElement(Ox.P + "nvPr")),
+                    new XElement(Ox.P + "blipFill",
+                        new XElement(Ox.A + "blip", new XAttribute(Ox.R + "embed", rid)),
+                        new XElement(Ox.A + "stretch", new XElement(Ox.A + "fillRect"))),
+                    new XElement(Ox.P + "spPr",
+                        aXfrm,
+                        new XElement(Ox.A + "prstGeom", new XAttribute("prst", "rect"), new XElement(Ox.A + "avLst"))));
+                replacements.Add(new KeyValuePair<XElement, XElement>(child, pic));
+            }
+
+            // 原地替换，保持原有 z 序与 spid 不变
+            foreach (KeyValuePair<XElement, XElement> kv in replacements)
+                kv.Key.ReplaceWith(kv.Value);
+
+            if (keepTransitions) stats.TransitionsKept++;
+            else
+                foreach (XElement t in doc.Root.Elements().Where(x => x.Name.LocalName == "transition").ToList())
+                    t.Remove();
+
+            // 与整页模式一致：清掉 cSld 里除 spTree/bg/clrMapOvr 之外的内容
+            List<XElement> removeC = new List<XElement>();
+            foreach (XElement child in cSld.Elements())
+            {
+                string ln = child.Name.LocalName;
+                if (ln == "spTree" || ln == "bg" || ln == "clrMapOvr") continue;
+                removeC.Add(child);
+            }
+            foreach (XElement e in removeC) e.Remove();
+
+            pkg.SetText(relsPart, Ox.ToXmlString(rels));
+            pkg.SetText(slidePart, Ox.ToXmlString(doc));
+            stats.SlidesReplaced++;
+            stats.ShapeSlides++;
+            stats.MediaAdded += replacements.Count;
+            return true;
+        }
+
+        /// <summary>收集 spTree 顶层形状（跳过 nvGrpSpPr/grpSpPr），记录 id 与媒体对象 id。id 异常返回 false。</summary>
+        private static bool CollectTopShapes(XElement spTree, List<XElement> top, HashSet<int> ids, HashSet<int> mediaIds)
+        {
+            foreach (XElement child in spTree.Elements())
+            {
+                string ln = child.Name.LocalName;
+                if (ln == "nvGrpSpPr" || ln == "grpSpPr") continue;
+                int id = ShapeId(child);
+                if (id < 0) return false;
+                top.Add(child);
+                ids.Add(id);
+                if (ln == "pic" && IsMediaObject(child)) mediaIds.Add(id);
+            }
+            return true;
+        }
+
+        private static int ShapeId(XElement shape)
+        {
+            XElement cnv = shape.Descendants().FirstOrDefault(x => x.Name.LocalName == "cNvPr");
+            if (cnv == null) return -1;
+            int id;
+            return int.TryParse((string)cnv.Attribute("id") ?? "", out id) ? id : -1;
         }
 
         /// <summary>判断 p:pic 是否是音频/视频对象（nvPr 下含 a:audioFile / a:videoFile）。</summary>
@@ -260,6 +461,19 @@ namespace PPTUOS
                     new XElement(Ox.A + "bodyPr"),
                     new XElement(Ox.A + "lstStyle"),
                     new XElement(Ox.A + "p")));
+        }
+
+        /// <summary>判断该页 p:timing 引用的形状是否全部是保留下来的音频/视频对象（即只有媒体播放时序）。</summary>
+        private static bool HasOnlyMediaTiming(ScanResult scan, int slideIndex, Dictionary<int, int> mediaIdMap)
+        {
+            if (slideIndex < 0 || slideIndex >= scan.SlideAnimTargets.Count) return false;
+            HashSet<int> targets = scan.SlideAnimTargets[slideIndex];
+            if (targets == null || targets.Count == 0) return false;
+            foreach (int t in targets)
+            {
+                if (!mediaIdMap.ContainsKey(t)) return false;
+            }
+            return true;
         }
 
         private static string NextMediaName(Package pkg, string wanted)

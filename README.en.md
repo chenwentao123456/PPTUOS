@@ -23,7 +23,7 @@ Render with PowerPoint / WPS or rewrite the OOXML: fixes wrong fonts, broken lin
 
 <p>
   <a href="https://chenwentao123456.github.io/PPTUOS/">🌐 Landing Page</a> ·
-  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ Download v1.0.2</a> ·
+  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ Download v1.0.4</a> ·
   <a href="docs/使用说明.md">📖 User Guide (中文)</a> ·
   <a href="docs/README.md">🧰 Technical Docs</a> ·
   <a href="README.md">🇨🇳 中文</a>
@@ -66,9 +66,11 @@ One deck, four strategies: **Diagnose** first, then choose between pixel-perfect
 > When in doubt, do both: an image-based version for presenting and a remapped version for editing.
 
 > [!NOTE]
-> **Audio, video and hyperlinks survive**: Flatten keeps audio/video objects in place (original icon,
-> click to play) and turns hyperlinks into invisible click hotspots at the same positions, so they still
-> work in slideshow. Only autoplay/animation is dropped. Use **Remap** if you need editable text or animation.
+> **Audio, video, hyperlinks, transitions and animations survive**: Flatten keeps audio/video objects in place
+> (original icon, click to play), turns hyperlinks into invisible click hotspots at the same positions, and since
+> v1.0.4 also keeps each slide's **transition** and **in-slide animations / build order** (animated slides are
+> flattened shape-by-shape into images). Only text-paragraph-level / chart-internal animations fall back to a
+> full-slide image (with a warning). Use **Remap** if you need editable text.
 
 ---
 

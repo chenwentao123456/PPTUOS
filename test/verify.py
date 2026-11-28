@@ -487,10 +487,51 @@ def check_flatten(zf, res, slides, size, orig_path, assets_dir):
             local = etree.QName(child).localname
             if local == "pic":
                 pics.append(child)
+            elif local == "sp":
+                c_nv = child.find(".//" + P + "cNvPr")
+                nm = (c_nv.get("name") or "") if c_nv is not None else ""
+                if nm.startswith("PPTUOS 链接热区"):
+                    continue  # 1.0.3 起：超链接转成透明热区，属预期结构
+                others.append(local)
             elif local not in ("nvGrpSpPr", "grpSpPr"):
                 others.append(local)
-        if len(pics) != 1:
+        has_timing = root.find(P + "timing") is not None
+        has_trans = root.find(P + "transition") is not None
+
+        def pic_name(pic_el):
+            c = pic_el.find(".//" + P + "cNvPr")
+            return (c.get("name") or "") if c is not None else ""
+
+        full_page = [p_el for p_el in pics if pic_name(p_el) == "PPTUOS 整页图片"]
+        if has_timing:
+            # 1.0.4：含动画的页面按“逐形状转图片”保留，允许一张或多张图片；
+            # 纯媒体页会保留整页图片 + 媒体对象。这里校验动画目标 id 全部存在。
+            ids = set()
+            for child in spTree:
+                if not isinstance(child.tag, str):
+                    continue
+                c_nv = child.find(".//" + P + "cNvPr")
+                if c_nv is not None and c_nv.get("id"):
+                    try:
+                        ids.add(int(c_nv.get("id")))
+                    except Exception:
+                        pass
+            bad_targets = []
+            for spTgt in root.findall(".//" + P + "spTgt"):
+                sid = spTgt.get("spid")
+                try:
+                    if sid is None or int(sid) not in ids:
+                        bad_targets.append(str(sid))
+                except Exception:
+                    bad_targets.append(str(sid))
+            if bad_targets:
+                bad_pages.append("第%d页动画/媒体时序引用了不存在的形状 id：%s" % (i, ",".join(bad_targets[:5])))
+            if not pics:
+                bad_pages.append("第%d页有 p:timing 但没有任何图片" % i)
+        elif len(pics) != 1:
             bad_pages.append("第%d页 spTree 里有 %d 张图片（应为 1）" % (i, len(pics)))
+        if not has_timing and has_trans:
+            res.warn("flatten 切换效果", "第%d页无动画但保留了 p:transition" % i)
         if others:
             bad_pages.append("第%d页残留形状：%s" % (i, ", ".join(sorted(set(others))[:6])))
         txt = root.findall(".//" + A + "t")
@@ -500,40 +541,44 @@ def check_flatten(zf, res, slides, size, orig_path, assets_dir):
             local = etree.QName(sib).localname
             if local not in ("spTree", "bg", "clrMapOvr"):
                 res.warn("flatten cSld 结构", "第%d页 cSld 里还有 p:%s" % (i, local))
-        if len(pics) != 1:
-            continue
-        pic = pics[0]
-        blip = pic.find(".//" + A + "blip")
-        rid = blip.get(R + "embed") if blip is not None else None
         rels = load_rels(zf, part)
-        if not rid or rid not in rels:
-            missing_media.append("第%d页 r:embed=%r 无法在 rels 中解析" % (i, rid))
-        else:
+        for pi, pic in enumerate(pics, 1):
+            is_full = pic_name(pic) == "PPTUOS 整页图片"
+            blip = pic.find(".//" + A + "blip")
+            rid = blip.get(R + "embed") if blip is not None else None
+            if not rid or rid not in rels:
+                missing_media.append("第%d页第%d张图片 r:embed=%r 无法在 rels 中解析" % (i, pi, rid))
+                continue
             resolved = resolve_rel_target(part, rels[rid][0])
             if not resolved or resolved not in names:
-                missing_media.append("第%d页图片部件不存在：%s" % (i, resolved))
-            else:
-                ext = posixpath.splitext(resolved)[1].lstrip(".").lower()
-                if ext not in defaults:
-                    missing_media.append("第%d页图片扩展名 .%s 未在 [Content_Types].xml 声明" % (i, ext))
-                elif ext in ("png", "jpg", "jpeg") and not defaults[ext].startswith("image/"):
-                    missing_media.append("第%d页 .%s 的 ContentType 不是 image/*：%s" % (i, ext, defaults[ext]))
-                try:
-                    data = zf.read(resolved)
-                    if len(data) < 500:
-                        missing_media.append("第%d页图片过小（%d 字节）：%s" % (i, len(data), resolved))
-                    elif Image is not None:
-                        im = Image.open(io.BytesIO(data))
+                missing_media.append("第%d页第%d张图片部件不存在：%s" % (i, pi, resolved))
+                continue
+            ext = posixpath.splitext(resolved)[1].lstrip(".").lower()
+            if ext not in defaults:
+                missing_media.append("第%d页第%d张图片扩展名 .%s 未在 [Content_Types].xml 声明" % (i, pi, ext))
+            elif ext in ("png", "jpg", "jpeg") and not defaults[ext].startswith("image/"):
+                missing_media.append("第%d页第%d张图片的 ContentType 不是 image/*：%s" % (i, pi, defaults[ext]))
+            try:
+                data = zf.read(resolved)
+                if len(data) < 200:
+                    missing_media.append("第%d页第%d张图片过小（%d 字节）：%s" % (i, pi, len(data), resolved))
+                elif Image is not None:
+                    im = Image.open(io.BytesIO(data))
+                    if is_full:
                         pic_sizes.append(im.size)
                         if im.size[0] < 640:
                             res.warn("整页图片分辨率", "第%d页图片只有 %dx%d，UOS 上放大可能模糊" % (i, im.size[0], im.size[1]))
-                except Exception as e:
-                    missing_media.append("第%d页图片无法读取：%s" % (i, e))
-        # 整页铺满：off=0,0 ext=sldSz
-        xfrm = pic.find(".//" + A + "xfrm")
-        if xfrm is None:
-            not_full.append("第%d页图片缺少 a:xfrm" % i)
-        else:
+            except Exception as e:
+                missing_media.append("第%d页第%d张图片无法读取：%s" % (i, pi, e))
+        # 整页铺满：只对“PPTUOS 整页图片”检查 off=0,0 ext=sldSz
+        check_full = full_page if has_timing else pics
+        for pic in check_full:
+            if pic_name(pic) != "PPTUOS 整页图片":
+                continue
+            xfrm = pic.find(".//" + A + "xfrm")
+            if xfrm is None:
+                not_full.append("第%d页图片缺少 a:xfrm" % i)
+                continue
             off = xfrm.find(A + "off")
             ext = xfrm.find(A + "ext")
             try:
@@ -544,14 +589,11 @@ def check_flatten(zf, res, slides, size, orig_path, assets_dir):
                 ok = False
             if not ok:
                 not_full.append("第%d页图片未铺满整页（off/ext 与 sldSz 不一致）" % i)
-        for tag in ("timing", "transition"):
-            if root.find(P + tag) is not None:
-                res.warn("flatten 残留动画", "第%d页仍有 p:%s（引用已删除的形状，建议清理）" % (i, tag))
     if bad_pages:
-        res.fail("每页恰好一张整页图片、无残留形状",
+        res.fail("页面结构（整页图 / 逐形状图 / 链接热区）",
                  "%d 页异常：%s" % (len(bad_pages), "; ".join(bad_pages[:8])))
     else:
-        res.ok("每页恰好一张整页图片、无残留形状", "%d 页均为 nvGrpSpPr/grpSpPr + 1 张图片" % len(slides))
+        res.ok("页面结构（整页图 / 逐形状图 / 链接热区）", "%d 页结构符合 1.0.4 预期（整页图页 1 张；动画页逐形状 p:pic；链接为透明热区）" % len(slides))
     if text_left:
         res.fail("无残留文字框", "; ".join(text_left[:8]))
     else:
@@ -563,7 +605,7 @@ def check_flatten(zf, res, slides, size, orig_path, assets_dir):
     if not_full:
         res.fail("整页图片铺满页面", "; ".join(not_full[:8]))
     elif cx > 0 and cy > 0:
-        res.ok("整页图片铺满页面", "off=(0,0)，ext=(%d,%d) EMU" % (cx, cy))
+        res.ok("整页图片铺满页面", "off=(0,0)，ext=(%d,%d) EMU（仅整页图片页）" % (cx, cy))
     if pic_sizes:
         res.ok("整页图片可解码", "示例尺寸 %dx%d" % pic_sizes[0])
     # 后备：flatten 时若某页保留原样，引擎会在警告里说明；这里用「残留形状/文字」已经覆盖

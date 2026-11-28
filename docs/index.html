@@ -440,7 +440,7 @@
   <div class="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <span class="eyebrow"><span class="dot"></span>v1.0.2 · 已支持 WPS 演示</span>
+        <span class="eyebrow"><span class="dot"></span>v1.0.4 · 已支持 WPS 演示</span>
         <h1 class="hero-title">
           <span class="line"><span>把 Windows 的 PPT，</span></span>
           <span class="line"><span><em>原样搬到统信 UOS</em></span></span>
@@ -518,7 +518,7 @@
           <span class="icon">🖼️</span>
           <div class="badge-row"><span class="chip office">需要 Office / WPS</span><span class="chip">100% 保真</span></div>
           <h3>排版固化</h3>
-          <p>逐页导出高清图片，重建成“一页一张图”的 PPT。UOS 上显示与 Windows 完全一致，代价是不能再编辑。</p>
+          <p>逐页导出高清图片，重建成“一页一张图”的 PPT；1.0.4 起保留切换效果与页内动画/出场顺序。UOS 上显示与 Windows 完全一致，代价是不能再编辑。</p>
         </div>
         <div class="card reveal d3">
           <span class="icon">🔤</span>
@@ -584,7 +584,7 @@
     <div class="wrap">
       <div class="download-card reveal">
         <div>
-          <h2>下载 PPTUOS 1.0.2</h2>
+          <h2>下载 PPTUOS 1.0.4</h2>
           <p>Windows 10 / 11 单文件免安装。Release 提供三个文件：主程序 <span class="inline-code">PPTUOS.exe</span>、命令行版 <span class="inline-code">PPTUOS-cli.exe</span>、说明 <span class="inline-code">使用说明.md</span>。支持 PowerPoint 与 WPS 演示两种自动化宿主；四种模式、批量处理、中文界面。</p>
           <div class="cta-row">
             <a class="btn btn-light" href="https://github.com/chenwentao123456/PPTUOS/releases/latest">↓ 下载最新版</a>
@@ -592,7 +592,7 @@
           </div>
         </div>
         <ul class="dl-list">
-          <li><b>版本</b><span>1.0.2（2026-11-28）</span></li>
+          <li><b>版本</b><span>1.0.4（2026-11-28）</span></li>
           <li><b>体积</b><span>主程序约 310 KB，命令行版约 172 KB</span></li>
           <li><b>运行环境</b><span>.NET Framework 4.x（系统自带）</span></li>
           <li><b>许可</b><span>MIT</span></li>
@@ -629,7 +629,11 @@
         <p>exe 使用自签名证书（发布者 chenwentao123456）签名，公钥在仓库 <span class="inline-code">tools/certs/pptuos-dev.cer</span>。导入到「受信任的根证书颁发机构 / 受信任的发布者」后本机显示为已验证，其他电脑仍会提示未知发布者——这是自签名的固有局限，彻底解决需要 OV/EV 代码签名证书。程序本身不联网、不写系统目录，可放心加入信任。</p>
       </details>
       <details class="faq reveal">
-        <summary>可以从源码自己构建吗？</summary>
+        <details class="faq-item reveal">
+        <summary>排版固化之后，切换效果和动画还在吗？</summary>
+        <div class="faq-body"><p>1.0.4 起默认保留：每页的<b>切换效果</b>原样写回；含<b>页内动画</b>的页面会改成“逐个形状转成图片”，出场顺序、方向、延时与 Windows 上一致，放映时照常播放。只有“文本段落级 / 图表内部的动画”无法逐形状映射，会退回整页图片并在报告里提示。想要文字可编辑请用「字体映射」。</p></div>
+      </details>
+      <summary>可以从源码自己构建吗？</summary>
         <p>可以。不需要 Visual Studio / .NET SDK，用 Windows 自带的 .NET Framework 编译器：<span class="inline-code">powershell -ExecutionPolicy Bypass -File build.ps1</span> 生成 GUI 版，加 <span class="inline-code">-Cli</span> 生成命令行版。详见仓库 README 与 docs/。</p>
       </details>
     </div>
@@ -638,7 +642,7 @@
 
 <footer>
   <div class="wrap foot">
-    <div>© 2026 chenwentao123456 · MIT License · PPTUOS 1.0.2</div>
+    <div>© 2026 chenwentao123456 · MIT License · PPTUOS 1.0.4</div>
     <div>
       <a href="https://github.com/chenwentao123456/PPTUOS">GitHub</a> ·
       <a href="https://github.com/chenwentao123456/PPTUOS/releases">Release</a> ·

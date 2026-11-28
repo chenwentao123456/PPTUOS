@@ -23,7 +23,7 @@
 
 <p>
   <a href="https://chenwentao123456.github.io/PPTUOS/">🌐 在线宣传页</a> ·
-  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ 下载 v1.0.2</a> ·
+  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ 下载 v1.0.4</a> ·
   <a href="docs/使用说明.md">📖 使用说明</a> ·
   <a href="docs/README.md">🧰 技术文档</a> ·
   <a href="README.en.md">🇬🇧 English</a>
@@ -66,9 +66,10 @@ UOS 自带的是思源、文泉驿这类开源字体，没有**微软雅黑 / �
 > 拿不准就两种都做：**PDF / 图片版**给汇报用，**映射版**留着自己改。
 
 > [!NOTE]
-> **音频 / 视频 / 超链接不会丢**：排版固化会把音频、视频对象留在页面原位置（仍显示原图标，放映时点击播放），
-> 并把超链接转成原位置的透明点击热区（点击仍可跳转）；只是“自动播放/动画”不保留。
-> 需要文字可编辑或完整动画时，用「字体映射」。
+> **音频 / 视频 / 超链接 / 切换与动画不会丢**：排版固化会把音频、视频对象留在页面原位置（仍显示原图标，放映时点击播放），
+> 把超链接转成原位置的透明点击热区（点击仍可跳转）。1.0.4 起还会保留每页的**切换效果**与**页内动画 / 出场顺序**
+> （含动画的页面按“逐形状图片”处理）；只有“文本段落级 / 图表内部的动画”会退回整页图片并给出提示。
+> 需要文字可编辑时，用「字体映射」。
 
 ---
 
@@ -106,6 +107,8 @@ PPTUOS-cli.exe --check-office
 
 # 排版固化（图片版）
 PPTUOS-cli.exe --cli --mode flatten --dpi 220 --out D:\输出 报告.pptx
+# 保留切换/动画是默认行为；要关掉或追加 MP4 视频时：
+PPTUOS-cli.exe --cli --mode flatten --no-transitions --no-animations --video 报告.pptx
 
 # 字体映射（可编辑）
 PPTUOS-cli.exe --cli --mode remap --single-family 报告.pptx

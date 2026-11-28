@@ -19,6 +19,14 @@ namespace PPTUOS
         public readonly List<string> Warnings = new List<string>();
     }
 
+    /// <summary>逐形状截图结果：幻灯片序号(1 起) → 形状 id → 图片路径。</summary>
+    public sealed class ShapeShotResult
+    {
+        public readonly Dictionary<int, Dictionary<int, string>> Files = new Dictionary<int, Dictionary<int, string>>();
+        public string Host = "";
+        public readonly List<string> Warnings = new List<string>();
+    }
+
     /// <summary>
     /// 通过 PowerPoint（或 WPS）COM 自动化把每页幻灯片渲染成图片，并可导出 PDF。
     /// 约束（实测）：Visible 必须为 true，否则抛 “Hiding the application window is not allowed”；
@@ -268,6 +276,219 @@ namespace PPTUOS
                 }
             }
             return result;
+        }
+
+        /// <summary>
+        /// 逐形状导出透明 PNG（用于“保留页内动画”：把顶层形状换成同尺寸图片，<p:timing> 中的 spid 不变，
+        /// 动画/出场顺序继续生效）。jobs 每项为 [幻灯片序号(1 起), 形状 id1, 形状 id2, ...]。
+        /// </summary>
+        public static ShapeShotResult RenderShapeShots(string pptxPath, string tempDir, double pxPerPoint,
+            List<int[]> jobs, Action<int, int> onSlide, Func<bool> isCancelled)
+        {
+            ShapeShotResult result = new ShapeShotResult();
+            string progId = FindProgId();
+            if (progId == null) throw new InvalidOperationException("未检测到 Microsoft PowerPoint，也没有找到可自动化调用的 WPS 演示。");
+            string[] procNames = HostProcessNames(progId);
+            HashSet<int> pidsBefore = HostPids(procNames);
+            bool weCreated = pidsBefore.Count == 0;
+            int ourPid = 0;
+            object appObj = null;
+            object presObj = null;
+            try
+            {
+                appObj = CreateApplication(progId);
+                ourPid = FindNewHostPid(pidsBefore, procNames);
+                dynamic app = appObj;
+                try { app.Visible = -1; } catch { }
+                try { app.DisplayAlerts = 1; } catch { }
+                try { result.Host = (IsWps(progId) ? "WPS 演示 " : "PowerPoint ") + app.Version; } catch { result.Host = DetectHost(); }
+                try { app.WindowState = 2; } catch { }
+                try
+                {
+                    presObj = app.Presentations.Open(pptxPath, -1, 0, -1);
+                }
+                catch (COMException)
+                {
+                    presObj = app.Presentations.Open(pptxPath, -1, 0, 0);
+                }
+                dynamic pres = presObj;
+                int slideCount = (int)pres.Slides.Count;
+                int done = 0;
+                foreach (int[] job in jobs)
+                {
+                    if (job == null || job.Length < 2) continue;
+                    int slideNo = job[0];
+                    if (slideNo < 1 || slideNo > slideCount) continue;
+                    if (isCancelled != null && isCancelled()) break;
+                    Dictionary<int, string> map = new Dictionary<int, string>();
+                    HashSet<int> wanted = new HashSet<int>();
+                    for (int k = 1; k < job.Length; k++) wanted.Add(job[k]);
+                    try
+                    {
+                        dynamic slide = pres.Slides[slideNo];
+                        foreach (object shObj in slide.Shapes)
+                        {
+                            dynamic shape = shObj;
+                            int id = (int)shape.Id;
+                            if (!wanted.Contains(id)) continue;
+                            double wPt = (double)shape.Width;
+                            double hPt = (double)shape.Height;
+                            if (wPt <= 0 || hPt <= 0) continue;
+                            string path = Path.Combine(tempDir, "sh" + slideNo + "_" + id + ".png");
+                            // PowerPoint 的 Shape.Export(File, Filter, ScaleWidth, ScaleHeight) 第 3/4 参数是
+                            // “百分比缩放”而不是像素：传像素会得到 2036×16 这类荒谬尺寸。这里只用 2 参数
+                            // 导出（约 96 DPI、按形状外框等比、背景透明），再对可安全缩放的矢量形状临时
+                            // 放大到目标 DPI 导出，最后恢复原几何，从而得到清晰图片。
+                            int shapeType = 0;
+                            try { shapeType = (int)shape.Type; } catch { }
+                            bool canScale = shapeType != 3 && shapeType != 13 && shapeType != 16 && shapeType != 19;
+                            double k = Math.Min(4.0, Math.Max(1.0, pxPerPoint / (96.0 / 72.0)));
+                            bool scaled = false;
+                            double left0 = 0, top0 = 0, w0 = wPt, h0 = hPt;
+                            try
+                            {
+                                if (canScale && k > 1.02)
+                                {
+                                    try
+                                    {
+                                        left0 = (double)shape.Left; top0 = (double)shape.Top;
+                                        shape.Left = left0 * k; shape.Top = top0 * k;
+                                        shape.Width = wPt * k; shape.Height = hPt * k;
+                                        scaled = true;
+                                    }
+                                    catch { scaled = false; }
+                                }
+                                try { shape.Export(path, 2); }   // ppShapeFormatPNG
+                                catch (Exception ex) { result.Warnings.Add("第 " + slideNo + " 页形状 " + id + " 导出失败：" + ShortEx(ex)); }
+                            }
+                            finally
+                            {
+                                if (scaled)
+                                {
+                                    try { shape.Left = left0; shape.Top = top0; shape.Width = w0; shape.Height = h0; }
+                                    catch { }
+                                }
+                            }
+                            if (File.Exists(path)) map[id] = path;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        result.Warnings.Add("第 " + slideNo + " 页形状导出失败：" + ShortEx(ex));
+                    }
+                    result.Files[slideNo] = map;
+                    done++;
+                    if (onSlide != null) onSlide(done, jobs.Count);
+                }
+            }
+            finally
+            {
+                if (presObj != null)
+                {
+                    try { ((dynamic)presObj).Close(); } catch { }
+                    try { Marshal.ReleaseComObject(presObj); } catch { }
+                }
+                if (appObj != null)
+                {
+                    if (weCreated || ourPid > 0)
+                    {
+                        try { ((dynamic)appObj).Quit(); } catch { }
+                        try { Marshal.ReleaseComObject(appObj); } catch { }
+                        WaitForPidExit(ourPid > 0 ? ourPid : 0, weCreated, 5000, procNames);
+                    }
+                    else
+                    {
+                        try { Marshal.ReleaseComObject(appObj); } catch { }
+                    }
+                }
+                else
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 用 PowerPoint 的 CreateVideo 导出 MP4（完整保留切换、动画、音频）。返回生成的视频路径，
+        /// 失败返回空串并写入 warnings。注意：CreateVideoStatus 的返回值并不可靠（实测有状态=2 但文件 0 字节、
+        /// 状态=3 但文件完整可播），因此以“文件存在且大小稳定”为主要完成判据。
+        /// </summary>
+        public static string ExportVideo(string pptxPath, string mp4Path, int secondsPerSlide,
+            int height, List<string> warnings)
+        {
+            string progId = FindProgId();
+            if (progId == null) { warnings.Add("未检测到 PowerPoint，无法导出视频。"); return ""; }
+            if (IsWps(progId)) { warnings.Add("WPS 演示不支持导出视频，已跳过（可用 PowerPoint 重试）。"); return ""; }
+            if (File.Exists(mp4Path)) { try { File.Delete(mp4Path); } catch { } }
+            string[] procNames = HostProcessNames(progId);
+            HashSet<int> pidsBefore = HostPids(procNames);
+            bool weCreated = pidsBefore.Count == 0;
+            int ourPid = 0;
+            object appObj = null;
+            object presObj = null;
+            try
+            {
+                appObj = CreateApplication(progId);
+                ourPid = FindNewHostPid(pidsBefore, procNames);
+                dynamic app = appObj;
+                try { app.Visible = -1; } catch { }
+                try { app.DisplayAlerts = 1; } catch { }
+                try { app.WindowState = 2; } catch { }
+                try { presObj = app.Presentations.Open(pptxPath, -1, 0, -1); }
+                catch (COMException) { presObj = app.Presentations.Open(pptxPath, -1, 0, 0); }
+                dynamic pres = presObj;
+                pres.CreateVideo(mp4Path, true, secondsPerSlide, height, 30, 85);
+                long lastSize = -1;
+                int stable = 0;
+                for (int i = 0; i < 300; i++)
+                {
+                    System.Threading.Thread.Sleep(2000);
+                    long size = File.Exists(mp4Path) ? new FileInfo(mp4Path).Length : 0;
+                    if (size > 0 && size == lastSize) { stable++; if (stable >= 3) break; }
+                    else stable = 0;
+                    lastSize = size;
+                }
+                if (File.Exists(mp4Path) && new FileInfo(mp4Path).Length > 0)
+                {
+                    System.Threading.Thread.Sleep(1000);
+                    return mp4Path;
+                }
+                warnings.Add("视频导出超时或失败（未生成有效文件）。");
+                return "";
+            }
+            catch (Exception ex)
+            {
+                warnings.Add("视频导出失败：" + ShortEx(ex));
+                return "";
+            }
+            finally
+            {
+                if (presObj != null)
+                {
+                    try { ((dynamic)presObj).Close(); } catch { }
+                    try { Marshal.ReleaseComObject(presObj); } catch { }
+                }
+                if (appObj != null)
+                {
+                    if (weCreated || ourPid > 0)
+                    {
+                        try { ((dynamic)appObj).Quit(); } catch { }
+                        try { Marshal.ReleaseComObject(appObj); } catch { }
+                        WaitForPidExit(ourPid > 0 ? ourPid : 0, weCreated, 5000, procNames);
+                    }
+                    else
+                    {
+                        try { Marshal.ReleaseComObject(appObj); } catch { }
+                    }
+                }
+                else
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+            }
         }
 
         /// <summary>

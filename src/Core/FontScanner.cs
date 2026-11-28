@@ -21,6 +21,14 @@ namespace PPTUOS
         public int AutoFitCount;
         public int MediaObjects;   // 音频/视频对象数（slide 内 a:audioFile / a:videoFile）
         public int Hyperlinks;     // 超链接处数（slide 内 a:hlinkClick）
+        public int TransitionSlides;   // 含切换效果的页数
+        public int AnimatedSlides;     // 含页内动画的页数
+        public int AnimationEffects;   // 页内动画效果个数
+        // 以下按 SlideParts 顺序对齐（每页一项）
+        public readonly List<bool> SlideHasTransition = new List<bool>();
+        public readonly List<bool> SlideHasTiming = new List<bool>();
+        public readonly List<HashSet<int>> SlideAnimTargets = new List<HashSet<int>>(); // timing 引用的形状 spid
+        public readonly List<int> SlideEffectCounts = new List<int>(); // 每页真正的入场/强调/退出效果数（媒体播放时序不算）
         public int PartsScanned;
         public readonly List<string> Notes = new List<string>();
 
@@ -80,6 +88,11 @@ namespace PPTUOS
             Dictionary<string, int> slideNoByPart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < r.SlideParts.Count; i++) slideNoByPart[r.SlideParts[i]] = i + 1;
 
+            Dictionary<string, bool> slideTrans = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, bool> slideTiming = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, int> slideEffects = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, HashSet<int>> slideTargets = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
+
             // ---- 遍历所有 ppt/ 下的 xml 部件
             foreach (string name in pkg.Names)
             {
@@ -112,6 +125,34 @@ namespace PPTUOS
                 {
                     r.MediaObjects += CountLocalName(doc, "audioFile") + CountLocalName(doc, "videoFile");
                     r.Hyperlinks += CountLocalName(doc, "hlinkClick");
+                    bool hasTrans = doc.Descendants(Ox.P + "transition").Any();
+                    XElement timing = doc.Descendants(Ox.P + "timing").FirstOrDefault();
+                    int effects = 0;
+                    HashSet<int> targets = new HashSet<int>();
+                    if (timing != null)
+                    {
+                        foreach (XElement ctn in timing.Descendants(Ox.P + "cTn"))
+                        {
+                            string nt = (string)ctn.Attribute("nodeType") ?? "";
+                            if (nt != "clickEffect" && nt != "withEffect" && nt != "afterEffect") continue;
+                            // 音频/视频的播放时序也挂在 clickEffect/withEffect 上（presetClass="mediacall"
+                            // 或内部是 p:cmd / p:cMediaNode），它不算“页内动画”（媒体对象会原样保留）。
+                            string presetClass = (string)ctn.Attribute("presetClass") ?? "";
+                            if (presetClass == "mediacall") continue;
+                            if (ctn.Descendants(Ox.P + "cmd").Any()) continue;
+                            if (ctn.Descendants(Ox.P + "cMediaNode").Any()) continue;
+                            effects++;
+                        }
+                        foreach (XElement tgt in timing.Descendants(Ox.P + "spTgt"))
+                        {
+                            int id;
+                            if (int.TryParse((string)tgt.Attribute("spid") ?? "", out id)) targets.Add(id);
+                        }
+                    }
+                    slideTrans[name] = hasTrans;
+                    slideTiming[name] = timing != null;
+                    slideEffects[name] = effects;
+                    slideTargets[name] = targets;
                 }
 
                 string defaultStyleCheck = isPresentation ? "默认文本样式" : null;
@@ -156,6 +197,25 @@ namespace PPTUOS
                     }
                     if (fu.Parts.Count < 5 && !fu.Parts.Contains(where)) fu.Parts.Add(where);
                 }
+            }
+
+            // ---- 按放映顺序整理每页的切换/动画信息
+            for (int i = 0; i < r.SlideParts.Count; i++)
+            {
+                string part = r.SlideParts[i];
+                bool ht, hm;
+                int ef;
+                HashSet<int> targets;
+                slideTrans.TryGetValue(part, out ht);
+                slideTiming.TryGetValue(part, out hm);
+                slideEffects.TryGetValue(part, out ef);
+                slideTargets.TryGetValue(part, out targets);
+                r.SlideHasTransition.Add(ht);
+                r.SlideHasTiming.Add(hm);
+                r.SlideAnimTargets.Add(targets ?? new HashSet<int>());
+                r.SlideEffectCounts.Add(ef);
+                if (ht) r.TransitionSlides++;
+                if (ef > 0) { r.AnimatedSlides++; r.AnimationEffects += ef; }
             }
 
             // ---- 评估风险与替代建议
@@ -211,6 +271,12 @@ namespace PPTUOS
             if (r.Hyperlinks > 0)
                 r.Notes.Add("检测到 " + r.Hyperlinks + " 处超链接：排版固化会在原来的位置生成透明点击热区（放映时点击仍可跳转），"
                             + "文字本身变成图片；如需文字可编辑，请用「字体映射」。");
+            if (r.TransitionSlides > 0)
+                r.Notes.Add("检测到 " + r.TransitionSlides + " 页带切换效果：排版固化会保留切换效果（不依赖页面形状）。");
+            if (r.AnimatedSlides > 0)
+                r.Notes.Add("检测到 " + r.AnimatedSlides + " 页含页内动画（共 " + r.AnimationEffects + " 个效果）："
+                            + "排版固化默认对动画页按“逐形状转图片”处理，保留出场顺序与动画效果；"
+                            + "若某页动画引用文本段落/图表内部元素等无法映射的对象，该页会退回整页图片并给出提示。");
             foreach (FontUsage fu in r.Fonts)
             {
                 if (fu.InTheme && !fu.AvailableOnUos)
