@@ -1,5 +1,7 @@
 # PPTUOS · PPT 到统信 UOS 兼容工具
 
+> 🌐 [在线宣传页](https://chenwentao123456.github.io/PPTUOS/) · 📥 [下载最新版](https://github.com/chenwentao123456/PPTUOS/releases/latest)
+
 把 Windows 上做的 PPT（.pptx / .pptm）处理成在**统信 UOS**（WPS / LibreOffice）上
 **字体正确、不串行、不错位**的版本。单文件免安装、全程离线、支持批量。
 
