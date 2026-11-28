@@ -1,0 +1,557 @@
+{
+  "_comment": [
+    "PPTUOS 内置字体映射表（Windows 字体 -> 统信 UOS 常见开源字体）。",
+    "结构：mappings[] 每项 { from: Windows 字体名, to: [UOS 候选字体, 按优先级排序，引擎取第一个], confidence: high|medium|low, note: 理由/风险 }。",
+    "to 也可写成字符串；本文件统一用数组，方便按 UOS 实际字体清单回落。",
+    "uosFonts 为规范名清单（与 assets/uos_fonts.json 同步，供报告/其它工具展示；引擎实际以 uos_fonts.json 为准）。",
+    "自定义映射：GUI「映射表编辑」保存为 exe 同级 mapping.user.json，或 --mapping 传 JSON；自定义项覆盖同名内置项。",
+    "自定义文件也兼容旧格式 { \"map\": { \"微软雅黑\": \"思源黑体\" } }（见 SPEC 3.3）。",
+    "维护提醒：修改后运行 test/check_assets.py 校验（JSON 合法性 + 目标字体是否都在 UOS 字体清单内）。"
+  ],
+  "version": 1,
+  "updated": "2026-11-28",
+  "confidenceLegend": {
+    "high": "字体风格与度量高度接近，替换后一般不需要再调版面",
+    "medium": "风格接近但字宽/字重有差异，可能需要微调换行或字号",
+    "low": "UOS 无真正等价的字体，只能近似；重要版面建议改用「排版固化」"
+  },
+  "uosFonts": [
+    "思源黑体",
+    "思源黑体 Light",
+    "思源宋体",
+    "思源宋体 Light",
+    "文泉驿微米黑",
+    "文泉驿正黑",
+    "文泉驿等宽正黑",
+    "方正黑体",
+    "方正书宋",
+    "方正楷体",
+    "方正仿宋",
+    "Noto Sans CJK SC",
+    "Noto Serif CJK SC",
+    "Noto Sans CJK TC",
+    "Noto Serif CJK TC",
+    "Noto Sans CJK JP",
+    "Noto Serif CJK JP",
+    "Noto Sans",
+    "Noto Serif",
+    "Liberation Sans",
+    "Liberation Sans Narrow",
+    "Liberation Serif",
+    "Liberation Mono",
+    "DejaVu Sans",
+    "DejaVu Serif",
+    "DejaVu Sans Mono",
+    "Carlito",
+    "Caladea",
+    "OpenSymbol",
+    "AR PL UKai CN",
+    "AR PL UMing CN"
+  ],
+  "mappings": [
+    {
+      "from": "微软雅黑",
+      "to": ["思源黑体", "Noto Sans CJK SC", "文泉驿微米黑"],
+      "confidence": "high",
+      "note": "同为无衬线黑体，字面宽度接近；但行高与字宽仍有差异，固定行距会造成串行，Remap 会同时改行距"
+    },
+    {
+      "from": "Microsoft YaHei",
+      "to": ["思源黑体", "Noto Sans CJK SC", "文泉驿微米黑"],
+      "confidence": "high",
+      "note": "「微软雅黑」的英文名，同一字体"
+    },
+    {
+      "from": "Microsoft YaHei UI",
+      "to": ["思源黑体", "Noto Sans CJK SC"],
+      "confidence": "high",
+      "note": "「微软雅黑 UI」；界面版字宽略窄，正文观感基本一致"
+    },
+    {
+      "from": "微软雅黑 Light",
+      "to": ["思源黑体 Light", "思源黑体", "Noto Sans CJK SC"],
+      "confidence": "medium",
+      "note": "细体优先；UOS 若未装 Light 字重回落到思源黑体 Regular，笔画会变粗"
+    },
+    {
+      "from": "Microsoft YaHei Light",
+      "to": ["思源黑体 Light", "思源黑体", "Noto Sans CJK SC"],
+      "confidence": "medium",
+      "note": "「微软雅黑 Light」的英文名"
+    },
+    {
+      "from": "宋体",
+      "to": ["思源宋体", "Noto Serif CJK SC", "方正书宋"],
+      "confidence": "high",
+      "note": "宋体为 serif，映射到思源宋体以保持字形风格；宋体替换是「串行」重灾区，必须同时修正固定行距"
+    },
+    {
+      "from": "SimSun",
+      "to": ["思源宋体", "Noto Serif CJK SC", "方正书宋"],
+      "confidence": "high",
+      "note": "「宋体」的英文名，同一字体"
+    },
+    {
+      "from": "新宋体",
+      "to": ["思源宋体", "方正书宋"],
+      "confidence": "high",
+      "note": "与宋体同族，点阵优化版；正文换行位置变化小"
+    },
+    {
+      "from": "NSimSun",
+      "to": ["思源宋体", "方正书宋"],
+      "confidence": "high",
+      "note": "「新宋体」的英文名，同一字体"
+    },
+    {
+      "from": "宋体-方正超大字符集",
+      "to": ["思源宋体"],
+      "confidence": "medium",
+      "note": "旧版大字符集宋体，生僻字较多；思源宋体覆盖 CJK 扩展区，通常能覆盖"
+    },
+    {
+      "from": "SimSun-ExtB",
+      "to": ["思源宋体"],
+      "confidence": "medium",
+      "note": "宋体扩展 B 区字体，用于生僻字；思源宋体覆盖扩展区"
+    },
+    {
+      "from": "黑体",
+      "to": ["思源黑体", "文泉驿正黑"],
+      "confidence": "high",
+      "note": "无衬线黑体，字形与字宽都和思源黑体接近"
+    },
+    {
+      "from": "SimHei",
+      "to": ["思源黑体", "文泉驿正黑"],
+      "confidence": "high",
+      "note": "「黑体」的英文名，同一字体"
+    },
+    {
+      "from": "楷体",
+      "to": ["方正楷体", "AR PL UKai CN", "思源宋体"],
+      "confidence": "medium",
+      "note": "UOS 20 部分版本预装方正楷体；若清单中没有，回落到宋体会丢失书法风格，重要版面建议固化"
+    },
+    {
+      "from": "KaiTi",
+      "to": ["方正楷体", "AR PL UKai CN", "思源宋体"],
+      "confidence": "medium",
+      "note": "「楷体」的英文名，同一字体"
+    },
+    {
+      "from": "楷体_GB2312",
+      "to": ["方正楷体", "AR PL UKai CN"],
+      "confidence": "medium",
+      "note": "GB2312 旧版楷体，字形与楷体一致"
+    },
+    {
+      "from": "华文楷体",
+      "to": ["方正楷体", "AR PL UKai CN"],
+      "confidence": "medium",
+      "note": "华文楷体属楷体族，映射到方正楷体"
+    },
+    {
+      "from": "STKaiti",
+      "to": ["方正楷体", "AR PL UKai CN"],
+      "confidence": "medium",
+      "note": "「华文楷体」的英文名"
+    },
+    {
+      "from": "仿宋",
+      "to": ["方正仿宋", "思源宋体"],
+      "confidence": "medium",
+      "note": "仿宋体型较窄、笔画细；替换为宋体后行宽会变宽，需 Check 换行"
+    },
+    {
+      "from": "FangSong",
+      "to": ["方正仿宋", "思源宋体"],
+      "confidence": "medium",
+      "note": "「仿宋」的英文名，同一字体"
+    },
+    {
+      "from": "仿宋_GB2312",
+      "to": ["方正仿宋", "思源宋体"],
+      "confidence": "medium",
+      "note": "GB2312 旧版仿宋，公文常用"
+    },
+    {
+      "from": "华文仿宋",
+      "to": ["方正仿宋", "思源宋体"],
+      "confidence": "medium",
+      "note": "华文仿宋属仿宋族，映射到方正仿宋"
+    },
+    {
+      "from": "STFangsong",
+      "to": ["方正仿宋", "思源宋体"],
+      "confidence": "medium",
+      "note": "「华文仿宋」的英文名"
+    },
+    {
+      "from": "等线",
+      "to": ["思源黑体", "Noto Sans CJK SC"],
+      "confidence": "high",
+      "note": "Office 2016+ 默认中文字体，在 UOS 上缺字最常见；字宽与思源黑体接近"
+    },
+    {
+      "from": "DengXian",
+      "to": ["思源黑体", "Noto Sans CJK SC"],
+      "confidence": "high",
+      "note": "「等线」的英文名，同一字体"
+    },
+    {
+      "from": "等线 Light",
+      "to": ["思源黑体 Light", "思源黑体"],
+      "confidence": "medium",
+      "note": "细体优先；缺失 Light 时回落到 Regular"
+    },
+    {
+      "from": "DengXian Light",
+      "to": ["思源黑体 Light", "思源黑体"],
+      "confidence": "medium",
+      "note": "「等线 Light」的英文名"
+    },
+    {
+      "from": "隶书",
+      "to": ["文泉驿微米黑", "思源黑体"],
+      "confidence": "low",
+      "note": "书法体，UOS 无等价字体，替换后风格差异明显；标题类版面建议改用「排版固化」"
+    },
+    {
+      "from": "LiSu",
+      "to": ["文泉驿微米黑", "思源黑体"],
+      "confidence": "low",
+      "note": "「隶书」的英文名，同一字体"
+    },
+    {
+      "from": "幼圆",
+      "to": ["文泉驿微米黑", "思源黑体"],
+      "confidence": "low",
+      "note": "圆体，UOS 无等价字体；仅能近似，建议固化"
+    },
+    {
+      "from": "YouYuan",
+      "to": ["文泉驿微米黑", "思源黑体"],
+      "confidence": "low",
+      "note": "「幼圆」的英文名，同一字体"
+    },
+    {
+      "from": "华文细黑",
+      "to": ["思源黑体"],
+      "confidence": "medium",
+      "note": "黑体族，字重较细；可用思源黑体 Light 更接近"
+    },
+    {
+      "from": "STXihei",
+      "to": ["思源黑体"],
+      "confidence": "medium",
+      "note": "「华文细黑」的英文名"
+    },
+    {
+      "from": "华文中宋",
+      "to": ["思源宋体"],
+      "confidence": "medium",
+      "note": "宋体族，笔画比宋体粗，标题常用；映射到思源宋体 Bold 观感接近"
+    },
+    {
+      "from": "STZhongsong",
+      "to": ["思源宋体"],
+      "confidence": "medium",
+      "note": "「华文中宋」的英文名"
+    },
+    {
+      "from": "华文宋体",
+      "to": ["思源宋体"],
+      "confidence": "medium",
+      "note": "宋体族"
+    },
+    {
+      "from": "STSong",
+      "to": ["思源宋体"],
+      "confidence": "medium",
+      "note": "「华文宋体」的英文名"
+    },
+    {
+      "from": "华文彩云",
+      "to": ["文泉驿微米黑"],
+      "confidence": "low",
+      "note": "装饰字体，UOS 无对应字体；艺术字效果会丢失，建议固化"
+    },
+    {
+      "from": "方正姚体",
+      "to": ["文泉驿微米黑", "思源黑体"],
+      "confidence": "low",
+      "note": "装饰字体，仅能近似"
+    },
+    {
+      "from": "FZYaoTi",
+      "to": ["文泉驿微米黑", "思源黑体"],
+      "confidence": "low",
+      "note": "「方正姚体」的英文名"
+    },
+    {
+      "from": "方正舒体",
+      "to": ["文泉驿微米黑", "思源黑体"],
+      "confidence": "low",
+      "note": "书法装饰字体，UOS 无对应字体，建议固化"
+    },
+    {
+      "from": "FZShuTi",
+      "to": ["文泉驿微米黑", "思源黑体"],
+      "confidence": "low",
+      "note": "「方正舒体」的英文名"
+    },
+    {
+      "from": "微软正黑体",
+      "to": ["Noto Sans CJK TC", "思源黑体"],
+      "confidence": "medium",
+      "note": "繁体黑体；UOS 的 Noto Sans CJK TC 覆盖繁体"
+    },
+    {
+      "from": "微軟正黑體",
+      "to": ["Noto Sans CJK TC", "思源黑体"],
+      "confidence": "medium",
+      "note": "「微软正黑体」的繁体写法"
+    },
+    {
+      "from": "Microsoft JhengHei",
+      "to": ["Noto Sans CJK TC", "思源黑体"],
+      "confidence": "medium",
+      "note": "「微软正黑体」的英文名"
+    },
+    {
+      "from": "Calibri",
+      "to": ["Carlito", "Liberation Sans", "DejaVu Sans"],
+      "confidence": "high",
+      "note": "Carlito 与 Calibri 度量兼容，换行位置基本不变；若 UOS 清单没有 Carlito，请把首选改为 Liberation Sans"
+    },
+    {
+      "from": "Calibri Light",
+      "to": ["Carlito", "Liberation Sans"],
+      "confidence": "medium",
+      "note": "细体；Carlito 只有 Regular/Bold，字重会略变粗"
+    },
+    {
+      "from": "Cambria",
+      "to": ["Caladea", "Liberation Serif", "DejaVu Serif"],
+      "confidence": "high",
+      "note": "Caladea 与 Cambria 度量兼容；缺失时回落 Liberation Serif"
+    },
+    {
+      "from": "Cambria Math",
+      "to": ["Caladea", "Liberation Serif"],
+      "confidence": "low",
+      "note": "数学公式字体；公式排版可能错乱，重要文件建议先转图片或 PDF"
+    },
+    {
+      "from": "Arial",
+      "to": ["Liberation Sans", "DejaVu Sans"],
+      "confidence": "high",
+      "note": "Liberation Sans 与 Arial 度量兼容，是最稳的替换"
+    },
+    {
+      "from": "Arial Black",
+      "to": ["Liberation Sans", "DejaVu Sans"],
+      "confidence": "medium",
+      "note": "超粗字重，开源字体没有完全等价字重，笔画会变细"
+    },
+    {
+      "from": "Arial Narrow",
+      "to": ["Liberation Sans Narrow", "Liberation Sans"],
+      "confidence": "medium",
+      "note": "窄体，优先 Liberation Sans Narrow"
+    },
+    {
+      "from": "Times New Roman",
+      "to": ["Liberation Serif", "DejaVu Serif"],
+      "confidence": "high",
+      "note": "Liberation Serif 与 Times New Roman 度量兼容"
+    },
+    {
+      "from": "Tahoma",
+      "to": ["DejaVu Sans", "Liberation Sans"],
+      "confidence": "medium",
+      "note": "字宽略宽于 Tahoma，长句可能提前换行"
+    },
+    {
+      "from": "Verdana",
+      "to": ["DejaVu Sans"],
+      "confidence": "medium",
+      "note": "字宽较宽，替换后文本可能变长"
+    },
+    {
+      "from": "Segoe UI",
+      "to": ["Noto Sans", "DejaVu Sans"],
+      "confidence": "medium",
+      "note": "界面字体；正文可用 Noto Sans，字宽略有差异"
+    },
+    {
+      "from": "Segoe UI Light",
+      "to": ["Noto Sans", "DejaVu Sans"],
+      "confidence": "medium",
+      "note": "细体，缺失 Light 字重会变粗"
+    },
+    {
+      "from": "Segoe UI Symbol",
+      "to": ["DejaVu Sans", "OpenSymbol"],
+      "confidence": "low",
+      "note": "符号字体，部分符号可能缺字或变形"
+    },
+    {
+      "from": "Consolas",
+      "to": ["DejaVu Sans Mono", "Liberation Mono"],
+      "confidence": "medium",
+      "note": "等宽字体；DejaVu Sans Mono 字形接近，字宽略有差异"
+    },
+    {
+      "from": "Courier New",
+      "to": ["Liberation Mono", "DejaVu Sans Mono"],
+      "confidence": "high",
+      "note": "Liberation Mono 与 Courier New 度量兼容"
+    },
+    {
+      "from": "Lucida Console",
+      "to": ["DejaVu Sans Mono", "Liberation Mono"],
+      "confidence": "medium",
+      "note": "等宽字体"
+    },
+    {
+      "from": "Trebuchet MS",
+      "to": ["DejaVu Sans"],
+      "confidence": "medium",
+      "note": "无衬线字体，字形结构不同，观感有差异"
+    },
+    {
+      "from": "Georgia",
+      "to": ["DejaVu Serif", "Liberation Serif"],
+      "confidence": "medium",
+      "note": "衬线体；DejaVu Serif 字形较宽"
+    },
+    {
+      "from": "Century Gothic",
+      "to": ["DejaVu Sans"],
+      "confidence": "medium",
+      "note": "几何无衬线，字宽差异明显"
+    },
+    {
+      "from": "Palatino Linotype",
+      "to": ["DejaVu Serif", "Liberation Serif"],
+      "confidence": "medium",
+      "note": "衬线体，字宽差异"
+    },
+    {
+      "from": "Garamond",
+      "to": ["DejaVu Serif"],
+      "confidence": "medium",
+      "note": "衬线体，字宽差异"
+    },
+    {
+      "from": "Franklin Gothic Medium",
+      "to": ["DejaVu Sans"],
+      "confidence": "medium",
+      "note": "无衬线字体"
+    },
+    {
+      "from": "Candara",
+      "to": ["DejaVu Sans"],
+      "confidence": "medium",
+      "note": "无衬线字体"
+    },
+    {
+      "from": "Corbel",
+      "to": ["DejaVu Sans"],
+      "confidence": "medium",
+      "note": "无衬线字体"
+    },
+    {
+      "from": "Aptos",
+      "to": ["Carlito", "Liberation Sans"],
+      "confidence": "medium",
+      "note": "Office 2024 新默认字体；用 Carlito 近似"
+    },
+    {
+      "from": "Aptos Display",
+      "to": ["Carlito", "Liberation Sans"],
+      "confidence": "medium",
+      "note": "Office 2024 新默认标题字体"
+    },
+    {
+      "from": "Wingdings",
+      "to": ["OpenSymbol"],
+      "confidence": "low",
+      "note": "符号字体，替换后图形可能变形；项目符号建议改为普通字符或固化"
+    },
+    {
+      "from": "Wingdings 2",
+      "to": ["OpenSymbol"],
+      "confidence": "low",
+      "note": "符号字体，建议固化"
+    },
+    {
+      "from": "Wingdings 3",
+      "to": ["OpenSymbol"],
+      "confidence": "low",
+      "note": "符号字体，建议固化"
+    },
+    {
+      "from": "Webdings",
+      "to": ["OpenSymbol"],
+      "confidence": "low",
+      "note": "符号字体，建议固化"
+    },
+    {
+      "from": "Symbol",
+      "to": ["OpenSymbol"],
+      "confidence": "medium",
+      "note": "符号字体；数学符号可能缺字"
+    },
+    {
+      "from": "Marlett",
+      "to": ["DejaVu Sans"],
+      "confidence": "low",
+      "note": "Windows 界面符号字体，UOS 无对应"
+    },
+    {
+      "from": "MS Gothic",
+      "to": ["Noto Sans CJK JP"],
+      "confidence": "medium",
+      "note": "日文黑体；UOS 的 Noto Sans CJK JP 覆盖"
+    },
+    {
+      "from": "MS Mincho",
+      "to": ["Noto Serif CJK JP"],
+      "confidence": "medium",
+      "note": "日文明朝体"
+    },
+    {
+      "from": "Yu Gothic",
+      "to": ["Noto Sans CJK JP"],
+      "confidence": "medium",
+      "note": "日文黑体"
+    },
+    {
+      "from": "MingLiU",
+      "to": ["Noto Serif CJK TC"],
+      "confidence": "medium",
+      "note": "繁体明体"
+    },
+    {
+      "from": "細明體",
+      "to": ["Noto Serif CJK TC"],
+      "confidence": "medium",
+      "note": "「MingLiU」的繁体写法"
+    },
+    {
+      "from": "PMingLiU",
+      "to": ["Noto Serif CJK TC"],
+      "confidence": "medium",
+      "note": "繁体新细明体"
+    },
+    {
+      "from": "新細明體",
+      "to": ["Noto Serif CJK TC"],
+      "confidence": "medium",
+      "note": "「PMingLiU」的繁体写法"
+    }
+  ]
+}

@@ -1,0 +1,271 @@
+{
+  "_comment": [
+    "统信 UOS 20（桌面版）常见字体清单，供 PPTUOS 判断某字体「UOS 上有没有」以及做字体映射回落。",
+    "结构：fonts[] 每项 { name: 规范名(显示用), aliases: [同一字体的其它名字/英文名，用于精确匹配], category: 黑体|宋体|等宽|西文, availability: 预装|预装(部分版本)|需安装, notes: 说明 }。",
+    "匹配规则（引擎 FontCatalog）：name 与 aliases 都参与忽略大小写的精确匹配；另有一批常见拉丁字体按「度量兼容」直接判为可用（Arial/Times New Roman/Courier New -> Liberation 系，Calibri -> Carlito，Cambria -> Caladea）。",
+    "category 只用于报告分类：黑体=无衬线，宋体=衬线（含楷体/仿宋/明体），等宽=等宽字体，西文=拉丁/符号字体。",
+    "GUI「导入 UOS 字体清单」可加载本文件或 fc-list 导出的每行一个字体名的 txt；用户清单与内置清单合并，不覆盖内置。",
+    "维护：改本文件或 mapping.json 后运行 test/check_assets.py 校验（JSON 合法、映射目标必须在本清单中）。"
+  ],
+  "version": 1,
+  "updated": "2026-11-28",
+  "categoryLegend": {
+    "黑体": "无衬线黑体（sans-serif）",
+    "宋体": "衬线宋体/楷体/仿宋/明体（serif）",
+    "等宽": "等宽字体（monospace）",
+    "西文": "拉丁文、符号字体"
+  },
+  "availabilityLegend": {
+    "预装": "UOS 20 桌面版通常默认安装",
+    "预装(部分版本)": "取决于 UOS 版本/镜像，可能需要手动安装",
+    "需安装": "默认不带，需从系统商店或 deb 包安装；注意版权"
+  },
+  "fonts": [
+    {
+      "name": "思源黑体",
+      "aliases": [
+        "Source Han Sans SC",
+        "Source Han Sans CN",
+        "Source Han Sans",
+        "Noto Sans CJK SC",
+        "Noto Sans SC"
+      ],
+      "category": "黑体",
+      "availability": "预装",
+      "notes": "UOS 20 默认中文字体，无衬线，7 个字重。Windows 微软雅黑/黑体/等线的首选替代；与思源黑体同源的 Google 发行名是 Noto Sans CJK SC。"
+    },
+    {
+      "name": "思源黑体 Light",
+      "aliases": [
+        "Source Han Sans SC Light",
+        "Source Han Sans Light",
+        "Noto Sans CJK SC Light",
+        "Noto Sans SC Light"
+      ],
+      "category": "黑体",
+      "availability": "预装(部分版本)",
+      "notes": "细体字重，用于替代「微软雅黑 Light」「等线 Light」；若系统只装了思源黑体可变字体，按字重 Light 也能匹配。"
+    },
+    {
+      "name": "思源宋体",
+      "aliases": [
+        "Source Han Serif SC",
+        "Source Han Serif CN",
+        "Source Han Serif",
+        "Noto Serif CJK SC",
+        "Noto Serif SC"
+      ],
+      "category": "宋体",
+      "availability": "预装",
+      "notes": "UOS 20 默认中文衬线字体。宋体/新宋体/华文中宋的首选替代；替换后字宽略变，需要配合行距倍数化。"
+    },
+    {
+      "name": "思源宋体 Light",
+      "aliases": [
+        "Source Han Serif SC Light",
+        "Source Han Serif Light",
+        "Noto Serif CJK SC Light",
+        "Noto Serif SC Light"
+      ],
+      "category": "宋体",
+      "availability": "预装(部分版本)",
+      "notes": "细体宋体，用于替代宋体 Light 类字重。"
+    },
+    {
+      "name": "文泉驿微米黑",
+      "aliases": ["WenQuanYi Micro Hei", "WQY Micro Hei"],
+      "category": "黑体",
+      "availability": "预装(部分版本)",
+      "notes": "轻量黑体，老版本 UOS/Deepin 常预装；作为黑体的第二候选。"
+    },
+    {
+      "name": "文泉驿正黑",
+      "aliases": ["WenQuanYi Zen Hei", "WQY Zen Hei"],
+      "category": "黑体",
+      "availability": "预装(部分版本)",
+      "notes": "较粗的黑体，适合替代黑体/黑体加粗标题。"
+    },
+    {
+      "name": "文泉驿等宽正黑",
+      "aliases": ["WenQuanYi Zen Hei Mono", "WQY Zen Hei Mono"],
+      "category": "等宽",
+      "availability": "预装(部分版本)",
+      "notes": "中文等宽字体，代码/表格场景可用。"
+    },
+    {
+      "name": "方正黑体",
+      "aliases": ["FZHei", "FZHei-B01"],
+      "category": "黑体",
+      "availability": "需安装",
+      "notes": "方正字库商业字体，UOS 商店可安装但需授权；单位有授权时优先使用以保持原貌。"
+    },
+    {
+      "name": "方正书宋",
+      "aliases": ["FZShuSong", "FZShuSong-Z01"],
+      "category": "宋体",
+      "availability": "需安装",
+      "notes": "公文常用宋体，商业授权字体；有授权时优先于思源宋体。"
+    },
+    {
+      "name": "方正楷体",
+      "aliases": ["FZKai", "FZKai-Z03"],
+      "category": "宋体",
+      "availability": "需安装",
+      "notes": "楷体，部分 UOS 版本预装；缺失时楷体只能回落到宋体。"
+    },
+    {
+      "name": "方正仿宋",
+      "aliases": ["FZFangSong", "FZFangSong-Z02"],
+      "category": "宋体",
+      "availability": "需安装",
+      "notes": "仿宋，公文正文常用；商业授权字体。"
+    },
+    {
+      "name": "Noto Sans CJK SC",
+      "aliases": ["Noto Sans SC", "Noto Sans CJK Simplified Chinese"],
+      "category": "黑体",
+      "availability": "预装",
+      "notes": "思源黑体的 Google 发行名，与「思源黑体」实际是同一套字形，引擎视为可用。"
+    },
+    {
+      "name": "Noto Serif CJK SC",
+      "aliases": ["Noto Serif SC", "Noto Serif CJK Simplified Chinese"],
+      "category": "宋体",
+      "availability": "预装",
+      "notes": "思源宋体的 Google 发行名。"
+    },
+    {
+      "name": "Noto Sans CJK TC",
+      "aliases": ["Noto Sans TC", "Noto Sans CJK Traditional Chinese"],
+      "category": "黑体",
+      "availability": "预装",
+      "notes": "繁体黑体，用于「微软正黑体/微軟正黑體」等繁体字体映射。"
+    },
+    {
+      "name": "Noto Serif CJK TC",
+      "aliases": ["Noto Serif TC"],
+      "category": "宋体",
+      "availability": "预装",
+      "notes": "繁体明体/宋体，用于 MingLiU/PMingLiU 映射。"
+    },
+    {
+      "name": "Noto Sans CJK JP",
+      "aliases": ["Noto Sans JP", "Noto Sans CJK Japanese"],
+      "category": "黑体",
+      "availability": "预装",
+      "notes": "日文黑体，用于 MS Gothic/Yu Gothic 映射。"
+    },
+    {
+      "name": "Noto Serif CJK JP",
+      "aliases": ["Noto Serif JP"],
+      "category": "宋体",
+      "availability": "预装",
+      "notes": "日文明朝体，用于 MS Mincho 映射。"
+    },
+    {
+      "name": "Noto Sans",
+      "aliases": ["Noto Sans Regular"],
+      "category": "西文",
+      "availability": "预装",
+      "notes": "拉丁无衬线字体，可替代 Segoe UI 等界面字体。"
+    },
+    {
+      "name": "Noto Serif",
+      "aliases": ["Noto Serif Regular"],
+      "category": "西文",
+      "availability": "预装",
+      "notes": "拉丁衬线字体。"
+    },
+    {
+      "name": "Liberation Sans",
+      "aliases": ["LiberationSans"],
+      "category": "西文",
+      "availability": "预装",
+      "notes": "与 Arial 度量兼容，Arial 替换的首选，换行位置基本不变。"
+    },
+    {
+      "name": "Liberation Sans Narrow",
+      "aliases": ["LiberationSansNarrow"],
+      "category": "西文",
+      "availability": "预装",
+      "notes": "与 Arial Narrow 度量兼容。"
+    },
+    {
+      "name": "Liberation Serif",
+      "aliases": ["LiberationSerif"],
+      "category": "宋体",
+      "availability": "预装",
+      "notes": "与 Times New Roman 度量兼容，TNR 替换的首选。"
+    },
+    {
+      "name": "Liberation Mono",
+      "aliases": ["LiberationMono"],
+      "category": "等宽",
+      "availability": "预装",
+      "notes": "与 Courier New 度量兼容。"
+    },
+    {
+      "name": "DejaVu Sans",
+      "aliases": ["DejaVuSans"],
+      "category": "西文",
+      "availability": "预装",
+      "notes": "覆盖面很广的拉丁无衬线字体，字形略宽，长句可能提前换行。"
+    },
+    {
+      "name": "DejaVu Serif",
+      "aliases": ["DejaVuSerif"],
+      "category": "宋体",
+      "availability": "预装",
+      "notes": "拉丁衬线字体。"
+    },
+    {
+      "name": "DejaVu Sans Mono",
+      "aliases": ["DejaVuSansMono"],
+      "category": "等宽",
+      "availability": "预装",
+      "notes": "等宽字体，可替代 Consolas/ Courier New。"
+    },
+    {
+      "name": "Carlito",
+      "aliases": ["Carlito Regular"],
+      "category": "西文",
+      "availability": "预装(部分版本)",
+      "notes": "与 Calibri 度量兼容（fonts-crosextra-carlito）。部分 UOS 镜像未装，此时引擎应回落到 Liberation Sans。"
+    },
+    {
+      "name": "Caladea",
+      "aliases": ["Caladea Regular"],
+      "category": "西文",
+      "availability": "预装(部分版本)",
+      "notes": "与 Cambria 度量兼容（fonts-crosextra-caladea）。"
+    },
+    {
+      "name": "OpenSymbol",
+      "aliases": [],
+      "category": "西文",
+      "availability": "预装",
+      "notes": "LibreOffice 自带符号字体，可提供部分 Symbol/Wingdings 字符；复杂图形符号仍可能缺字。"
+    },
+    {
+      "name": "AR PL UKai CN",
+      "aliases": ["AR PL KaitiM GB", "AR-PL-UKai-CN"],
+      "category": "宋体",
+      "availability": "需安装",
+      "notes": "文鼎楷体（fonts-arphic-ukai），开源可商用，作为方正楷体缺失时的回落。"
+    },
+    {
+      "name": "AR PL UMing CN",
+      "aliases": ["AR PL SungtiL GB", "AR-PL-UMing-CN"],
+      "category": "宋体",
+      "availability": "需安装",
+      "notes": "文鼎明体（fonts-arphic-uming），开源可商用，作为繁体/明体回落。"
+    },
+    {
+      "name": "Droid Sans Fallback",
+      "aliases": ["DroidSansFallback"],
+      "category": "黑体",
+      "availability": "预装(部分版本)",
+      "notes": "Android 风格兜底黑体，字形一般，只在没有思源黑体时使用。"
+    }
+  ]
+}

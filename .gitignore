@@ -1,0 +1,35 @@
+# 构建产物
+out/
+test/out/
+test/report.md
+
+# 测试工具的临时产物
+test/_lead/
+test/_scratch_*.py
+test/fontpack_harness/out/
+test/fontpack_harness/noassets/out_fb/
+
+# 运行期用户数据（可能含本机路径/自定义映射）
+mapping.user.json
+uos_fonts.user.txt
+
+# 证书私钥：绝对不能提交
+tools/certs/*.pfx
+tools/certs/*.pvk
+tools/certs/*.key
+
+# 临时/日志
+*.log
+*.tmp
+*.bak
+_*.png
+
+# 系统
+Thumbs.db
+desktop.ini
+.DS_Store
+test/fontpack_harness/*.exe
+test/fontpack_harness/noassets/*.exe
+*.pdb
+test/*.exe
+test/**/*.exe
