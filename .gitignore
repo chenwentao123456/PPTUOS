@@ -6,8 +6,12 @@ test/report.md
 # 测试工具的临时产物
 test/_lead/
 test/_scratch_*.py
+test/probe.cs
+test/probe.exe
 test/fontpack_harness/out/
 test/fontpack_harness/noassets/out_fb/
+__pycache__/
+*.py[cod]
 
 # 运行期用户数据（可能含本机路径/自定义映射）
 mapping.user.json
