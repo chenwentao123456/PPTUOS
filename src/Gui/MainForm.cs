@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -16,6 +17,46 @@ namespace PPTUOS
     /// </summary>
     public class MainForm : Form
     {
+        private const int FrameBand = 6;
+
+        [DllImport("user32.dll")]
+        private static extern bool IsZoomed(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hWnd, int flags);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo info);
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int index);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativePoint
+        {
+            public int X;
+            public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MinMaxInfo
+        {
+            public NativePoint Reserved;
+            public NativePoint MaxSize;
+            public NativePoint MaxPosition;
+            public NativePoint MinTrackSize;
+            public NativePoint MaxTrackSize;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int Size;
+            public Rectangle Monitor;
+            public Rectangle Work;
+            public int Flags;
+        }
+
         // ==================== 状态类型 ====================
         private enum RowState { Pending, Running, Success, Failed, Skipped }
 
@@ -41,11 +82,53 @@ namespace PPTUOS
 
         private static readonly string[] ModeDescriptions = new string[]
         {
-            "诊断：只扫描文件并生成报告，不修改任何内容。先看清字体缺失与排版风险，再决定后续处理方式。",
-            "排版固化：把每一页渲染成高清图片后写回 PPT，在 UOS 上显示与 Windows 完全一致；生成的文件不能再编辑。",
-            "字体映射：保持文字可编辑，把缺失字体替换成 UOS 已有字体，并自动修正行距与自动调整，减少串行、错位。",
-            "字体随行包：把 PPT 用到的字体文件和 UOS 安装脚本打包带走，对方在 UOS 上安装字体后即可正常打开。",
-            "字体嵌入：用 PowerPoint 把用到的字体直接写进 PPT，对方不装字体也能正确显示，文字仍可编辑。"
+            "只扫描文件并生成报告，不修改任何内容。先看清字体缺失与排版风险，再决定后续处理方式。",
+            "把每一页渲染成高清图片后写回 PPT，在 UOS 上显示与 Windows 完全一致；生成的文件不能再编辑。",
+            "保持文字可编辑，把缺失字体替换成 UOS 已有字体，并自动修正行距与自动调整，减少串行、错位。",
+            "把 PPT 用到的字体文件和 UOS 安装脚本打包带走，对方在 UOS 上安装字体后即可正常打开。",
+            "用 PowerPoint 把用到的字体直接写进 PPT，对方不装字体也能正确显示，文字仍可编辑。"
+        };
+
+        private static readonly string[] ModeKickers = new string[]
+        {
+            "MODE 01 / 只读体检",
+            "MODE 02 / 保真优先",
+            "MODE 03 / 可编辑优先",
+            "MODE 04 / 随文件带走",
+            "MODE 05 / 写进文件"
+        };
+
+        private static readonly string[] ModeTitles = new string[]
+        {
+            "诊断", "排版固化", "字体映射", "字体随行包", "字体嵌入"
+        };
+
+        private static readonly string[] ModeHeadlines = new string[]
+        {
+            "先看清风险，再动手改",
+            "把 PPT 原样搬进 UOS",
+            "让文字在 UOS 里还能改",
+            "把字体一起带走",
+            "把字体写进 PPT"
+        };
+
+        private static readonly string[] ModeSubtitles = new string[]
+        {
+            "扫描字体缺失、固定行距与自动调整，输出可直接归档的 HTML 报告。",
+            "先诊断字体与排版风险，再选保真固化或可编辑映射。",
+            "替换缺失字体并修正行距与自动调整，保留文字可编辑。",
+            "导出字体文件和 UOS 安装脚本，对方装好字体即可正常打开。",
+            "用 PowerPoint 把字体写进文件，对方不装字体也能正确显示。"
+        };
+
+        private static readonly string[] ModeActions = new string[]
+        {
+            "体检", "固化", "映射", "打包", "嵌入"
+        };
+
+        private static readonly string[] ModeStartTexts = new string[]
+        {
+            "开始诊断", "开始固化", "开始映射", "生成字体包", "开始嵌入"
         };
 
         private static readonly string[] SupportedExtensions = new string[]
@@ -72,8 +155,12 @@ namespace PPTUOS
 
         // ==================== 控件 ====================
         private FluentListView _filesList;
-        private Label _emptyHint;
+        private Control _emptyHint;
         private Panel _listHost;
+        private TableLayoutPanel _filesLayout;
+        private RowStyle _riskRowStyle;
+        private RowStyle _retentionRowStyle;
+        private FluentBanner _riskPanel;
         private ContextMenuStrip _itemMenu;
         private ToolStripMenuItem _menuOpenFile;
         private ToolStripMenuItem _menuOpenFolder;
@@ -82,7 +169,30 @@ namespace PPTUOS
 
         private RadioButton[] _modeRadios;
         private Label _modeDesc;
+        private KickerLabel _modeKicker;
+        private Label _modeTitleBig;
         private int _currentModeIndex;
+
+        private KickerLabel _headKicker;
+        private Label _headTitle;
+        private Label _headSub;
+        private MetaBlock _metaOffice;
+        private MetaBlock _metaFont;
+        private MetaBlock _metaQueue;
+        private SectionHeading _filesHeading;
+        private Label _riskText;
+        private Panel _retentionPanel;
+        private Panel _idlePanel;
+        private Panel _runPanel;
+        private Label _runPercent;
+        private Label _runStage;
+        private Label _runFile;
+        private Panel _logHost;
+        private TableLayoutPanel _mainLayout;
+        private SwissTitleBar _titleBar;
+        private RowStyle _logRowStyle;
+        private bool _logExpanded;
+        private Button _logToggle;
 
         private Panel _optionsHost;
         private TableLayoutPanel[] _optionPanels;
@@ -163,6 +273,120 @@ namespace PPTUOS
             FluentDwm.Apply(this);
         }
 
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.Style |= 0x00020000 | 0x00010000 | 0x00040000;
+                return cp;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WmGetMinMaxInfo = 0x0024;
+            const int WmNcCalcSize = 0x0083;
+            const int WmNcHitTest = 0x0084;
+            if (m.Msg == WmGetMinMaxInfo)
+            {
+                ApplyMaximizedWorkArea(m.LParam);
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            if (m.Msg == WmNcCalcSize && m.WParam != IntPtr.Zero && !IsZoomed(Handle))
+            {
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            if (m.Msg == WmNcHitTest && !IsZoomed(Handle))
+            {
+                long lp = m.LParam.ToInt64();
+                int sx = unchecked((short)(lp & 0xFFFF));
+                int sy = unchecked((short)((lp >> 16) & 0xFFFF));
+                Point p = PointToClient(new Point(sx, sy));
+                bool left = p.X < FrameBand;
+                bool right = p.X >= ClientSize.Width - FrameBand;
+                bool top = p.Y < FrameBand;
+                bool bottom = p.Y >= ClientSize.Height - FrameBand;
+                int ht = 0;
+                if (top && left) ht = 13;
+                else if (top && right) ht = 14;
+                else if (bottom && left) ht = 16;
+                else if (bottom && right) ht = 17;
+                else if (left) ht = 10;
+                else if (right) ht = 11;
+                else if (top) ht = 12;
+                else if (bottom) ht = 15;
+                if (ht != 0)
+                {
+                    m.Result = new IntPtr(ht);
+                    return;
+                }
+            }
+            base.WndProc(ref m);
+        }
+
+        private void ApplyMaximizedWorkArea(IntPtr lParam)
+        {
+            if (lParam == IntPtr.Zero) return;
+            MinMaxInfo info = (MinMaxInfo)Marshal.PtrToStructure(lParam, typeof(MinMaxInfo));
+            IntPtr monitor = MonitorFromWindow(Handle, 2);
+            MonitorInfo mi = new MonitorInfo();
+            mi.Size = Marshal.SizeOf(typeof(MonitorInfo));
+            if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref mi))
+            {
+                int frameX = GetSystemMetrics(32) + GetSystemMetrics(92);
+                int frameY = GetSystemMetrics(33) + GetSystemMetrics(92);
+                info.MaxPosition.X = mi.Work.Left - frameX;
+                info.MaxPosition.Y = mi.Work.Top - frameY;
+                info.MaxSize.X = mi.Work.Width + frameX * 2;
+                info.MaxSize.Y = mi.Work.Height + frameY * 2;
+                if (info.MaxTrackSize.X < info.MaxSize.X) info.MaxTrackSize.X = info.MaxSize.X;
+                if (info.MaxTrackSize.Y < info.MaxSize.Y) info.MaxTrackSize.Y = info.MaxSize.Y;
+                Marshal.StructureToPtr(info, lParam, false);
+            }
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            bool maximized = WindowState == FormWindowState.Maximized;
+            Padding = maximized ? new Padding(0) : new Padding(FrameBand);
+            BackColor = UiTheme.Paper;
+            if (_titleBar != null) _titleBar.SyncWindowState();
+            InvalidateFrame();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (WindowState == FormWindowState.Maximized) return;
+            int w = ClientSize.Width;
+            int h = ClientSize.Height;
+            if (w < FrameBand * 2 || h < FrameBand * 2) return;
+            int inset = FrameBand - 1;
+            using (SolidBrush brush = new SolidBrush(UiTheme.LineStrong))
+            {
+                e.Graphics.FillRectangle(brush, inset, inset, w - inset * 2, 1);
+                e.Graphics.FillRectangle(brush, inset, h - inset - 1, w - inset * 2, 1);
+                e.Graphics.FillRectangle(brush, inset, inset, 1, h - inset * 2);
+                e.Graphics.FillRectangle(brush, w - inset - 1, inset, 1, h - inset * 2);
+            }
+        }
+
+        private void InvalidateFrame()
+        {
+            int w = ClientSize.Width;
+            int h = ClientSize.Height;
+            if (w <= 0 || h <= 0) return;
+            int band = FrameBand + 1;
+            Invalidate(new Rectangle(0, 0, w, Math.Min(band, h)));
+            Invalidate(new Rectangle(0, Math.Max(0, h - band), w, Math.Min(band, h)));
+            Invalidate(new Rectangle(0, 0, Math.Min(band, w), h));
+            Invalidate(new Rectangle(Math.Max(0, w - band), 0, Math.Min(band, w), h));
+        }
+
         // ==================== 启动数据加载 ====================
         private void LoadState()
         {
@@ -225,8 +449,9 @@ namespace PPTUOS
             BackColor = UiTheme.WindowBg;
             ForeColor = UiTheme.TextMain;
             Text = "PPT 到 UOS 兼容工具";
-            ClientSize = new Size(1080, 760);
-            MinimumSize = new Size(980, 700);
+            FormBorderStyle = FormBorderStyle.None;
+            ClientSize = new Size(1192, 820);
+            MinimumSize = new Size(1132, 780);
             StartPosition = FormStartPosition.CenterScreen;
             DoubleBuffered = true;
             KeyPreview = true;
@@ -235,46 +460,983 @@ namespace PPTUOS
 
             TableLayoutPanel root = new TableLayoutPanel();
             root.Dock = DockStyle.Fill;
-            root.Padding = new Padding(12);
-            root.BackColor = UiTheme.WindowBg;
-            root.ColumnCount = 1;
+            root.Padding = new Padding(0);
+            root.Margin = new Padding(0);
+            root.BackColor = UiTheme.Paper;
+            root.ColumnCount = 2;
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 232F));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            root.RowCount = 5;
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 60F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104F));
+            root.RowCount = 1;
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 168F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 140F));
-            Controls.Add(root);
 
-            root.Controls.Add(BuildHeader(), 0, 0);
-            root.Controls.Add(BuildModeGroup(), 0, 1);
-            root.Controls.Add(BuildMiddle(), 0, 2);
-            root.Controls.Add(BuildLogGroup(), 0, 3);
-            root.Controls.Add(BuildBottomGroup(), 0, 4);
+            root.Controls.Add(BuildSidebar(), 0, 0);
+            root.Controls.Add(BuildMain(), 1, 0);
+
+            TableLayoutPanel shell = new TableLayoutPanel();
+            shell.Dock = DockStyle.Fill;
+            shell.Padding = new Padding(0);
+            shell.Margin = new Padding(0);
+            shell.BackColor = UiTheme.Paper;
+            shell.ColumnCount = 1;
+            shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            shell.RowCount = 2;
+            shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
+            shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _titleBar = new SwissTitleBar();
+            _titleBar.Dock = DockStyle.Fill;
+            _titleBar.Margin = new Padding(0);
+            shell.Controls.Add(_titleBar, 0, 0);
+            shell.Controls.Add(root, 0, 1);
+            Controls.Add(shell);
 
             ResumeLayout(true);
         }
 
-        private Control BuildHeader()
+        private Control BuildSidebar()
+        {
+            SwissSidebar bar = new SwissSidebar();
+            bar.Dock = DockStyle.Fill;
+
+            TableLayoutPanel layout = new TableLayoutPanel();
+            layout.Dock = DockStyle.Fill;
+            layout.Margin = new Padding(0);
+            layout.BackColor = UiTheme.Night;
+            layout.ColumnCount = 1;
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            layout.RowCount = 11;
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 96F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+            for (int i = 0; i < 5; i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 66F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 114F));
+            bar.Controls.Add(layout);
+
+            Panel brand = new Panel();
+            brand.Dock = DockStyle.Fill;
+            brand.BackColor = UiTheme.Night;
+            FluentLogo logo = new FluentLogo();
+            logo.Location = new Point(22, 24);
+            brand.Controls.Add(logo);
+            Label name = UiTheme.MakeLabel("PPTUOS", new Font(UiTheme.FamilyName, 15F, FontStyle.Bold), UiTheme.Paper);
+            name.Location = new Point(64, 18);
+            brand.Controls.Add(name);
+            Label tag = UiTheme.MakeLabel("WORKBENCH", UiTheme.Micro, Color.FromArgb(0x88, 0x88, 0x88));
+            tag.Location = new Point(66, 44);
+            brand.Controls.Add(tag);
+            layout.Controls.Add(brand, 0, 0);
+
+            Panel modeCaption = new Panel();
+            modeCaption.Dock = DockStyle.Fill;
+            modeCaption.BackColor = UiTheme.Night;
+            modeCaption.Paint += delegate (object s, PaintEventArgs e)
+            {
+                FluentDraw.DrawHLine(e.Graphics, Color.FromArgb(0x3A, 0x3A, 0x3A), 22, modeCaption.Width - 18, modeCaption.Height - 10);
+            };
+            Label modeLabel = UiTheme.MakeLabel("处理方式 / MODE", UiTheme.Micro, Color.FromArgb(0x8A, 0x8A, 0x8A));
+            modeLabel.Location = new Point(22, 2);
+            modeCaption.Controls.Add(modeLabel);
+            layout.Controls.Add(modeCaption, 0, 1);
+
+            string[] numbers = new string[] { "01", "02", "03", "04", "05" };
+            string[] titles = new string[] { "诊断", "排版固化", "字体映射", "字体随行包", "字体嵌入" };
+            string[] subs = new string[]
+            {
+                "只读扫描，生成风险报告",
+                "整页转图，百分之百保真",
+                "改写 OOXML，保留可编辑",
+                "导出字体与安装脚本",
+                "写进 PPT，对方不装也能看"
+            };
+            _modeRadios = new RadioButton[5];
+            for (int i = 0; i < 5; i++)
+            {
+                SwissModeTab tab = new SwissModeTab();
+                tab.Dock = DockStyle.Fill;
+                tab.Margin = new Padding(0);
+                tab.Number = numbers[i];
+                tab.TitleText = titles[i];
+                tab.Subtitle = subs[i];
+                tab.Text = titles[i];
+                tab.Checked = (i == 0);
+                int index = i;
+                tab.CheckedChanged += delegate
+                {
+                    if (tab.Checked && _currentModeIndex != index) SelectMode(index);
+                };
+                layout.Controls.Add(tab, 0, 2 + i);
+                _modeRadios[i] = tab;
+                _runControls.Add(tab);
+            }
+
+            Panel spacer = new Panel();
+            spacer.Dock = DockStyle.Fill;
+            spacer.BackColor = UiTheme.Night;
+            layout.Controls.Add(spacer, 0, 7);
+
+            Panel statusLine = new Panel();
+            statusLine.Dock = DockStyle.Fill;
+            statusLine.BackColor = UiTheme.Night;
+            Label state = UiTheme.MakeLabel("● 离线运行 · 不上传", UiTheme.Micro, Color.FromArgb(0xA8, 0xA8, 0xA8));
+            state.Location = new Point(22, 9);
+            statusLine.Controls.Add(state);
+            layout.Controls.Add(statusLine, 0, 8);
+
+            Panel bottom = new Panel();
+            bottom.Dock = DockStyle.Fill;
+            bottom.BackColor = UiTheme.Night;
+
+            _btnImportFonts = SidebarLink("导入 UOS 字体清单  ↗", 0, delegate { ImportUosFontList(); });
+            bottom.Controls.Add(_btnImportFonts);
+
+            Panel env = new Panel();
+            env.Location = new Point(0, 28);
+            env.Size = new Size(232, 26);
+            env.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            env.BackColor = UiTheme.Night;
+            Label envLabel = UiTheme.MakeLabel("环境检测", UiTheme.Small, Color.FromArgb(0x9A, 0x9A, 0x9A));
+            envLabel.Location = new Point(22, 5);
+            env.Controls.Add(envLabel);
+            Label envValue = UiTheme.MakeLabel(_officeAvailable ? _officeHost : "不可用", UiTheme.Small, _officeAvailable ? UiTheme.Paper : UiTheme.Signal);
+            envValue.AutoSize = false;
+            envValue.TextAlign = ContentAlignment.MiddleRight;
+            envValue.Location = new Point(112, 4);
+            envValue.Size = new Size(98, 18);
+            env.Controls.Add(envValue);
+            bottom.Controls.Add(env);
+
+            Label help = SidebarLabel("帮助与关于  ?", 56);
+            help.Click += delegate { ShowHelp(); };
+            bottom.Controls.Add(help);
+
+        Label version = UiTheme.MakeLabel("V 2.0.0  ·  OFFLINE  ·  MIT", UiTheme.Micro, Color.FromArgb(0x6A, 0x6A, 0x6A));
+            version.Location = new Point(22, 92);
+            bottom.Controls.Add(version);
+            layout.Controls.Add(bottom, 0, 9);
+            return bar;
+        }
+
+        private static Button SidebarLink(string text, int top, EventHandler click)
+        {
+            FluentButton button = new FluentButton();
+            button.Text = text;
+            button.ButtonStyle = FluentButtonStyle.Subtle;
+            button.TextLeft = true;
+            button.Font = UiTheme.Small;
+            button.ForeColor = Color.FromArgb(0xD0, 0xD0, 0xD0);
+            button.BackColor = Color.Transparent;
+            button.Location = new Point(0, top);
+            button.Size = new Size(232, 26);
+            button.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            button.Click += click;
+            return button;
+        }
+
+        private static Label SidebarLabel(string text, int top)
+        {
+            Label label = new Label();
+            label.Text = text;
+            label.Font = UiTheme.Small;
+            label.ForeColor = Color.FromArgb(0x9A, 0x9A, 0x9A);
+            label.BackColor = Color.Transparent;
+            label.AutoSize = false;
+            label.TextAlign = ContentAlignment.MiddleLeft;
+            label.Padding = new Padding(22, 0, 0, 0);
+            label.Location = new Point(0, top);
+            label.Size = new Size(232, 26);
+            label.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            label.Cursor = Cursors.Hand;
+            return label;
+        }
+
+        private Control BuildMain()
+        {
+            TableLayoutPanel main = new TableLayoutPanel();
+            main.Dock = DockStyle.Fill;
+            main.Margin = new Padding(0);
+            main.BackColor = UiTheme.Paper;
+            main.ColumnCount = 1;
+            main.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            main.RowCount = 2;
+            main.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            _logRowStyle = new RowStyle(SizeType.Absolute, 36F);
+            main.RowStyles.Add(_logRowStyle);
+            _mainLayout = main;
+
+            TableLayoutPanel body = new TableLayoutPanel();
+            body.Dock = DockStyle.Fill;
+            body.Margin = new Padding(0);
+            body.BackColor = UiTheme.Paper;
+            body.ColumnCount = 2;
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
+            body.RowCount = 2;
+            body.RowStyles.Add(new RowStyle(SizeType.Absolute, 118F));
+            body.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Control header = BuildWorkHeader();
+            body.Controls.Add(header, 0, 0);
+            body.SetColumnSpan(header, 2);
+
+            Panel left = new Panel();
+            left.Dock = DockStyle.Fill;
+            left.Margin = new Padding(0);
+            left.Padding = new Padding(26, 0, 18, 0);
+            left.BackColor = UiTheme.Paper;
+            left.Controls.Add(BuildFilesSection());
+
+            SwissRightRail right = new SwissRightRail();
+            right.Dock = DockStyle.Fill;
+            right.Margin = new Padding(0);
+            right.Padding = new Padding(22, 0, 22, 0);
+            right.Controls.Add(BuildRightColumn());
+
+            body.Controls.Add(left, 0, 1);
+            body.Controls.Add(right, 1, 1);
+            main.Controls.Add(body, 0, 0);
+            main.Controls.Add(BuildLogSection(), 0, 1);
+            return main;
+        }
+
+        private Control BuildWorkHeader()
         {
             Panel header = new Panel();
             header.Dock = DockStyle.Fill;
+            header.BackColor = UiTheme.Paper;
+            header.Padding = new Padding(26, 0, 22, 0);
+
+            _headKicker = new KickerLabel();
+            _headKicker.Text = "WORKBENCH / 转换工作台";
+            _headKicker.Location = new Point(26, 2);
+            _headKicker.Size = new Size(360, 18);
+            header.Controls.Add(_headKicker);
+
+            _headTitle = new Label();
+            _headTitle.Text = "把 PPT 原样搬进 UOS";
+            _headTitle.Font = UiTheme.Display;
+            _headTitle.ForeColor = UiTheme.Ink;
+            _headTitle.BackColor = Color.Transparent;
+            _headTitle.AutoSize = false;
+            _headTitle.Location = new Point(23, 22);
+            _headTitle.Size = new Size(500, 46);
+            _headTitle.TextAlign = ContentAlignment.MiddleLeft;
+            header.Controls.Add(_headTitle);
+
+            _headSub = new Label();
+            _headSub.Text = "先诊断字体与排版风险，再选保真固化或可编辑映射。";
+            _headSub.Font = UiTheme.Subtitle;
+            _headSub.ForeColor = UiTheme.TextMuted;
+            _headSub.BackColor = Color.Transparent;
+            _headSub.AutoSize = false;
+            _headSub.Location = new Point(26, 70);
+            _headSub.Size = new Size(560, 22);
+            _headSub.TextAlign = ContentAlignment.MiddleLeft;
+            header.Controls.Add(_headSub);
+
+            FlowLayoutPanel meta = new FlowLayoutPanel();
+            meta.Dock = DockStyle.Right;
+            meta.Width = 378;
+            meta.Height = 62;
+            meta.FlowDirection = FlowDirection.LeftToRight;
+            meta.WrapContents = false;
+            meta.BackColor = UiTheme.Paper;
+            meta.Padding = new Padding(0, 6, 0, 0);
+
+            _metaOffice = new MetaBlock();
+            _metaOffice.Caption = "OFFICE";
+            _metaOffice.Value = _officeAvailable ? _officeHost + " 可用" : "未检测到";
+            _metaOffice.Size = new Size(126, 48);
+            _metaOffice.Margin = new Padding(0);
+            meta.Controls.Add(_metaOffice);
+
+            _metaFont = new MetaBlock();
+            _metaFont.Caption = "FONT MAP";
+            _metaFont.Value = _mapping == null ? "-" : _mapping.Count + " 项映射";
+            _metaFont.Divider = true;
+            _metaFont.Size = new Size(126, 48);
+            _metaFont.Margin = new Padding(0);
+            meta.Controls.Add(_metaFont);
+
+            _metaQueue = new MetaBlock();
+            _metaQueue.Caption = "QUEUE";
+            _metaQueue.Value = "0 个文件";
+            _metaQueue.Divider = true;
+            _metaQueue.Size = new Size(126, 48);
+            _metaQueue.Margin = new Padding(0);
+            meta.Controls.Add(_metaQueue);
+
+            header.Controls.Add(meta);
+            return header;
+        }
+
+        private Control BuildRightColumn()
+        {
+            Panel host = new Panel();
+            host.Dock = DockStyle.Fill;
+            host.BackColor = UiTheme.Paper;
+
+            _idlePanel = new Panel();
+            _idlePanel.Dock = DockStyle.Fill;
+            _idlePanel.BackColor = UiTheme.Paper;
+            host.Controls.Add(_idlePanel);
+
+            TableLayoutPanel idle = new TableLayoutPanel();
+            idle.Dock = DockStyle.Fill;
+            idle.Margin = new Padding(0);
+            idle.BackColor = UiTheme.Paper;
+            idle.ColumnCount = 1;
+            idle.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            idle.RowCount = 5;
+            idle.RowStyles.Add(new RowStyle(SizeType.Absolute, 138F));
+            idle.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            idle.RowStyles.Add(new RowStyle(SizeType.Absolute, 92F));
+            idle.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
+            idle.RowStyles.Add(new RowStyle(SizeType.Absolute, 18F));
+            _idlePanel.Controls.Add(idle);
+
+            idle.Controls.Add(BuildModeHeader(), 0, 0);
+            idle.Controls.Add(BuildOptionsHost(), 0, 1);
+            idle.Controls.Add(BuildOutputSection(), 0, 2);
+            idle.Controls.Add(BuildStartSection(), 0, 3);
+
+            Label foot = UiTheme.MakeLabel("全程离线 · 不上传任何文件 · 可随时取消", UiTheme.Micro, UiTheme.MutedLight);
+            foot.Dock = DockStyle.Fill;
+            foot.TextAlign = ContentAlignment.MiddleCenter;
+            idle.Controls.Add(foot, 0, 4);
+
+            _runPanel = BuildRunPanel();
+            _runPanel.Dock = DockStyle.Fill;
+            _runPanel.Visible = false;
+            host.Controls.Add(_runPanel);
+            return host;
+        }
+
+        private Control BuildModeHeader()
+        {
+            Panel panel = new Panel();
+            panel.Dock = DockStyle.Fill;
+            panel.BackColor = UiTheme.Paper;
+            panel.Padding = new Padding(0);
+
+            SectionHeading heading = new SectionHeading();
+            heading.Number = "02";
+            heading.Caption = "处理选项";
+            heading.Note = "按当前模式";
+            heading.Location = new Point(0, 0);
+            heading.Size = new Size(326, 26);
+            heading.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            panel.Controls.Add(heading);
+
+            _modeKicker = new KickerLabel();
+            _modeKicker.Location = new Point(0, 32);
+            _modeKicker.Size = new Size(320, 18);
+            panel.Controls.Add(_modeKicker);
+
+            _modeTitleBig = new Label();
+            _modeTitleBig.Text = "诊断";
+            _modeTitleBig.Font = new Font(UiTheme.FamilyName, 20F, FontStyle.Bold);
+            _modeTitleBig.ForeColor = UiTheme.Ink;
+            _modeTitleBig.BackColor = Color.Transparent;
+            _modeTitleBig.AutoSize = false;
+            _modeTitleBig.Location = new Point(-2, 50);
+            _modeTitleBig.Size = new Size(330, 34);
+            _modeTitleBig.TextAlign = ContentAlignment.MiddleLeft;
+            panel.Controls.Add(_modeTitleBig);
+
+            _modeDesc = new Label();
+            _modeDesc.Text = ModeDescriptions[0];
+            _modeDesc.Font = UiTheme.Small;
+            _modeDesc.ForeColor = UiTheme.TextMuted;
+            _modeDesc.BackColor = Color.Transparent;
+            _modeDesc.AutoSize = false;
+            _modeDesc.Location = new Point(0, 86);
+            _modeDesc.Size = new Size(326, 46);
+            panel.Controls.Add(_modeDesc);
+            return panel;
+        }
+
+        private Control BuildOptionsHost()
+        {
+            _optionsHost = new Panel();
+            _optionsHost.Dock = DockStyle.Fill;
+            _optionsHost.BackColor = UiTheme.Paper;
+            _optionsHost.AutoScroll = true;
+            _optionsHost.Padding = new Padding(0, 2, 2, 0);
+            _optionsHost.HandleCreated += delegate { NativeTheme.ApplyDarkScrollbar(_optionsHost); };
+            _runControls.Add(_optionsHost);
+
+            _optionPanels = new TableLayoutPanel[5];
+            _optionPanels[0] = BuildDiagnosePanel();
+            _optionPanels[1] = BuildFlattenPanel();
+            _optionPanels[2] = BuildRemapPanel();
+            _optionPanels[3] = BuildFontPackPanel();
+            _optionPanels[4] = BuildEmbedPanel();
+            for (int i = 0; i < _optionPanels.Length; i++)
+            {
+                _optionPanels[i].Visible = (i == 0);
+                _optionsHost.Controls.Add(_optionPanels[i]);
+            }
+            return _optionsHost;
+        }
+
+        private Control BuildOutputSection()
+        {
+            TableLayoutPanel panel = new TableLayoutPanel();
+            panel.Dock = DockStyle.Fill;
+            panel.BackColor = UiTheme.Paper;
+            panel.Padding = new Padding(0, 4, 0, 0);
+            panel.ColumnCount = 1;
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            panel.RowCount = 3;
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            panel.Margin = new Padding(0);
+
+            SectionHeading heading = new SectionHeading();
+            heading.Number = "03";
+            heading.Caption = "输出";
+            heading.Note = "默认与源文件同目录";
+            heading.Dock = DockStyle.Fill;
+            heading.Margin = new Padding(0);
+            panel.Controls.Add(heading, 0, 0);
+
+            TableLayoutPanel row = new TableLayoutPanel();
+            row.Dock = DockStyle.Fill;
+            row.Margin = new Padding(0);
+            row.BackColor = UiTheme.Paper;
+            row.ColumnCount = 2;
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72F));
+            row.RowCount = 1;
+            row.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _txtOutDir = new FluentInput();
+            _txtOutDir.Dock = DockStyle.Fill;
+            _txtOutDir.Font = UiTheme.Body;
+            _txtOutDir.Margin = new Padding(0, 3, 8, 3);
+            _txtOutDir.Text = SameDirPlaceholder;
+            _txtOutDir.Enabled = false;
+            row.Controls.Add(_txtOutDir, 0, 0);
+
+            _btnBrowseOut = UiTheme.SecondaryButton("浏览", 64, 28);
+            _btnBrowseOut.Dock = DockStyle.Fill;
+            _btnBrowseOut.Margin = new Padding(0, 3, 0, 3);
+            _btnBrowseOut.Click += delegate { BrowseOutputDir(); };
+            row.Controls.Add(_btnBrowseOut, 1, 0);
+            panel.Controls.Add(row, 0, 1);
+
+            _chkSameDir = MakeCheck("与源文件同目录（推荐）", true);
+            _chkSameDir.Dock = DockStyle.Fill;
+            _chkSameDir.Margin = new Padding(0);
+            _chkSameDir.CheckedChanged += delegate { UpdateOutputControls(); };
+            panel.Controls.Add(_chkSameDir, 0, 2);
+
+            _runControls.Add(_txtOutDir);
+            _runControls.Add(_btnBrowseOut);
+            _runControls.Add(_chkSameDir);
+            return panel;
+        }
+
+        private Control BuildStartSection()
+        {
+            Panel panel = new Panel();
+            panel.Dock = DockStyle.Fill;
+            panel.BackColor = UiTheme.Paper;
+            panel.Padding = new Padding(0, 4, 0, 4);
+
+            _btnStart = UiTheme.PrimaryButton("开始处理", 320, 48);
+            FluentButton start = _btnStart as FluentButton;
+            if (start != null)
+            {
+                start.ArrowRight = true;
+                start.Glyph = null;
+            }
+            _btnStart.Dock = DockStyle.Fill;
+            _btnStart.Click += delegate { StartProcessing(); };
+            panel.Controls.Add(_btnStart);
+            return panel;
+        }
+
+        private Panel BuildRunPanel()
+        {
+            Panel panel = new Panel();
+            panel.BackColor = UiTheme.Paper;
+
+            TableLayoutPanel layout = new TableLayoutPanel();
+            layout.Dock = DockStyle.Fill;
+            layout.Margin = new Padding(0);
+            layout.ColumnCount = 1;
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            layout.RowCount = 10;
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 22F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 18F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 116F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 20F));
+            panel.Controls.Add(layout);
+
+            KickerLabel kicker = new KickerLabel();
+            kicker.Text = "RUNNING / 实时进度";
+            kicker.Dock = DockStyle.Fill;
+            kicker.Margin = new Padding(0);
+            layout.Controls.Add(kicker, 0, 0);
+
+            _runPercent = new Label();
+            _runPercent.Text = "0%";
+            _runPercent.Font = new Font(UiTheme.FamilyName, 30F, FontStyle.Bold);
+            _runPercent.ForeColor = UiTheme.Signal;
+            _runPercent.BackColor = Color.Transparent;
+            _runPercent.AutoSize = false;
+            _runPercent.Dock = DockStyle.Fill;
+            _runPercent.Margin = new Padding(-2, 0, 0, 0);
+            _runPercent.TextAlign = ContentAlignment.MiddleLeft;
+            layout.Controls.Add(_runPercent, 0, 1);
+
+            _runStage = new Label();
+            _runStage.Text = "等待开始";
+            _runStage.Font = UiTheme.Small;
+            _runStage.ForeColor = UiTheme.TextMuted;
+            _runStage.BackColor = Color.Transparent;
+            _runStage.AutoSize = false;
+            _runStage.Dock = DockStyle.Fill;
+            _runStage.Margin = new Padding(0);
+            _runStage.TextAlign = ContentAlignment.MiddleLeft;
+            layout.Controls.Add(_runStage, 0, 2);
+
+            _progress = new FluentProgress();
+            _progress.Minimum = 0;
+            _progress.Maximum = 100;
+            _progress.Dock = DockStyle.Fill;
+            _progress.Margin = new Padding(0, 4, 0, 4);
+            layout.Controls.Add(_progress, 0, 3);
+
+            Panel rule = new Panel();
+            rule.Dock = DockStyle.Fill;
+            rule.Margin = new Padding(0, 12, 0, 11);
+            rule.BackColor = UiTheme.Line;
+            layout.Controls.Add(rule, 0, 4);
+
+            _runFile = new Label();
+            _runFile.Text = "尚未开始";
+            _runFile.Font = UiTheme.BodyBold;
+            _runFile.ForeColor = UiTheme.Ink;
+            _runFile.BackColor = Color.Transparent;
+            _runFile.AutoSize = false;
+            _runFile.Dock = DockStyle.Fill;
+            _runFile.Margin = new Padding(0);
+            _runFile.TextAlign = ContentAlignment.MiddleLeft;
+            layout.Controls.Add(_runFile, 0, 5);
+
+            _lblStage = new Label();
+            _lblStage.Text = "等待开始";
+            _lblStage.Font = UiTheme.Small;
+            _lblStage.ForeColor = UiTheme.TextMuted;
+            _lblStage.BackColor = Color.Transparent;
+            _lblStage.AutoSize = false;
+            _lblStage.Dock = DockStyle.Fill;
+            _lblStage.Margin = new Padding(0);
+            layout.Controls.Add(_lblStage, 0, 6);
+
+            TableLayoutPanel settings = new TableLayoutPanel();
+            settings.Dock = DockStyle.Fill;
+            settings.Margin = new Padding(0, 10, 0, 0);
+            settings.BackColor = UiTheme.Paper;
+            settings.ColumnCount = 2;
+            settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            settings.RowCount = 3;
+            settings.RowStyles.Add(new RowStyle(SizeType.Absolute, 22F));
+            settings.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
+            settings.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
+
+            Label settingsTitle = UiTheme.MakeLabel("本文件设置", UiTheme.SmallBold, UiTheme.TextMuted);
+            settingsTitle.Dock = DockStyle.Fill;
+            settingsTitle.Margin = new Padding(0);
+            settings.Controls.Add(settingsTitle, 0, 0);
+            settings.SetColumnSpan(settingsTitle, 2);
+
+            settings.Controls.Add(MakeMeta("DPI", "150"), 0, 1);
+            settings.Controls.Add(MakeMeta("FORMAT", "PNG 无损"), 1, 1);
+            settings.Controls.Add(MakeMeta("MOTION", "保留"), 0, 2);
+            settings.Controls.Add(MakeMeta("PDF", "同步导出"), 1, 2);
+            layout.Controls.Add(settings, 0, 7);
+
+            _btnCancel = UiTheme.SecondaryButton("取消剩余任务", 320, 46);
+            _btnCancel.Dock = DockStyle.Fill;
+            _btnCancel.Margin = new Padding(0);
+            _btnCancel.Enabled = false;
+            _btnCancel.Click += delegate { RequestCancel(); };
+            layout.Controls.Add(_btnCancel, 0, 9);
+
+            Label foot = UiTheme.MakeLabel("取消后，已完成文件的产物不会被删除", UiTheme.Micro, UiTheme.MutedLight);
+            foot.AutoSize = false;
+            foot.Dock = DockStyle.Fill;
+            foot.Margin = new Padding(0);
+            foot.TextAlign = ContentAlignment.MiddleCenter;
+            layout.Controls.Add(foot, 0, 10);
+            return panel;
+        }
+
+        private static MetaBlock MakeMeta(string caption, string value)
+        {
+            MetaBlock meta = new MetaBlock();
+            meta.Caption = caption;
+            meta.Value = value;
+            meta.Dock = DockStyle.Fill;
+            meta.Margin = new Padding(0);
+            return meta;
+        }
+
+        private Control BuildLogSection()
+        {
+            TableLayoutPanel section = new TableLayoutPanel();
+            section.Dock = DockStyle.Fill;
+            section.Margin = new Padding(0);
+            section.BackColor = UiTheme.Paper;
+            section.ColumnCount = 1;
+            section.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            section.RowCount = 2;
+            section.RowStyles.Add(new RowStyle(SizeType.Absolute, 35F));
+            section.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Panel barPanel = new Panel();
+            barPanel.Dock = DockStyle.Fill;
+            barPanel.Margin = new Padding(0);
+            barPanel.BackColor = UiTheme.Paper;
+            barPanel.Paint += delegate (object s, PaintEventArgs e)
+            {
+                FluentDraw.DrawHLine(e.Graphics, UiTheme.Line, 26, barPanel.Width - 26, 0);
+            };
+
+            Label title = UiTheme.MakeLabel("运行日志", UiTheme.SmallBold, UiTheme.TextMain);
+            title.Location = new Point(26, 9);
+            barPanel.Controls.Add(title);
+
+            _lblStatus = new Label();
+            _lblStatus.Text = "就绪：请添加 .pptx / .pptm 文件后开始处理。";
+            _lblStatus.Font = UiTheme.Small;
+            _lblStatus.ForeColor = UiTheme.TextMuted;
+            _lblStatus.BackColor = UiTheme.Paper;
+            _lblStatus.AutoSize = false;
+            _lblStatus.AutoEllipsis = true;
+            _lblStatus.TextAlign = ContentAlignment.MiddleLeft;
+            _lblStatus.Location = new Point(82, 8);
+            _lblStatus.Size = new Size(420, 20);
+            _lblStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            barPanel.Controls.Add(_lblStatus);
+
+            FlowLayoutPanel tools = new FlowLayoutPanel();
+            tools.Dock = DockStyle.Right;
+            tools.Width = 250;
+            tools.FlowDirection = FlowDirection.RightToLeft;
+            tools.WrapContents = false;
+            tools.BackColor = UiTheme.Paper;
+            tools.Padding = new Padding(0, 5, 22, 0);
+
+            _logToggle = UiTheme.SecondaryButton("展开", 54, 24);
+            _logToggle.Margin = new Padding(0, 0, 0, 0);
+            _logToggle.Click += delegate { ToggleLog(); };
+            tools.Controls.Add(_logToggle);
+
+            _btnCopyLog = UiTheme.SecondaryButton("复制", 50, 24);
+            _btnCopyLog.Margin = new Padding(0, 0, 8, 0);
+            _btnCopyLog.Click += delegate { CopyLog(); };
+            tools.Controls.Add(_btnCopyLog);
+
+            _btnClearLog = UiTheme.SecondaryButton("清空", 50, 24);
+            _btnClearLog.Margin = new Padding(0, 0, 8, 0);
+            _btnClearLog.Click += delegate
+            {
+                if (_log != null)
+                {
+                    _log.Clear();
+                    _log.ClearLines();
+                }
+            };
+            tools.Controls.Add(_btnClearLog);
+            barPanel.Controls.Add(tools);
+            section.Controls.Add(barPanel, 0, 0);
+
+            _logHost = new Panel();
+            _logHost.Dock = DockStyle.Fill;
+            _logHost.Margin = new Padding(0);
+            _logHost.BackColor = UiTheme.Paper;
+            _logHost.Padding = new Padding(26, 4, 24, 8);
+            _logHost.Visible = false;
+
+            _log = new LogBox();
+            _log.Dock = DockStyle.Fill;
+            _log.ReadOnly = true;
+            _log.BorderStyle = BorderStyle.None;
+            _log.BackColor = UiTheme.LogBg;
+            _log.ForeColor = UiTheme.TextMain;
+            _log.Font = UiTheme.Mono;
+            _log.WordWrap = true;
+            _log.ScrollBars = RichTextBoxScrollBars.Vertical;
+            _log.HideSelection = false;
+            _log.DetectUrls = false;
+            _logHost.Controls.Add(_log);
+            section.Controls.Add(_logHost, 0, 1);
+            return section;
+        }
+
+        private void ToggleLog()
+        {
+            _logExpanded = !_logExpanded;
+            if (_logHost != null) _logHost.Visible = _logExpanded;
+            if (_logToggle != null) _logToggle.Text = _logExpanded ? "收起" : "展开";
+            if (_logRowStyle != null) _logRowStyle.Height = _logExpanded ? 210F : 36F;
+            if (_mainLayout != null) _mainLayout.PerformLayout();
+        }
+
+        private Control BuildFilesSection()
+        {
+            TableLayoutPanel panel = new TableLayoutPanel();
+            _filesLayout = panel;
+            panel.Dock = DockStyle.Fill;
+            panel.Margin = new Padding(0);
+            panel.BackColor = UiTheme.Paper;
+            panel.ColumnCount = 1;
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            panel.RowCount = 5;
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 66F));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            _riskRowStyle = new RowStyle(SizeType.Absolute, 58F);
+            panel.RowStyles.Add(_riskRowStyle);
+            _retentionRowStyle = new RowStyle(SizeType.Absolute, 64F);
+            panel.RowStyles.Add(_retentionRowStyle);
+
+            _filesHeading = new SectionHeading();
+            _filesHeading.Number = "01";
+            _filesHeading.Caption = "待处理文件";
+            _filesHeading.Note = "尚未添加文件";
+            _filesHeading.Dock = DockStyle.Fill;
+            _filesHeading.Margin = new Padding(0);
+            panel.Controls.Add(_filesHeading, 0, 0);
+
+            Panel strip = new Panel();
+            strip.Dock = DockStyle.Fill;
+            strip.Margin = new Padding(0, 8, 0, 8);
+            strip.BackColor = UiTheme.Paper;
+            strip.Paint += delegate (object s, PaintEventArgs e)
+            {
+                using (Pen pen = new Pen(UiTheme.LineStrong, 1f))
+                {
+                    e.Graphics.DrawRectangle(pen, 0, 0, strip.Width - 1, strip.Height - 1);
+                }
+            };
+
+            Panel plus = new Panel();
+            plus.Location = new Point(12, 12);
+            plus.Size = new Size(32, 32);
+            plus.BackColor = UiTheme.Ink;
+            plus.Cursor = Cursors.Hand;
+            plus.Paint += delegate (object s, PaintEventArgs e)
+            {
+                using (Pen pen = new Pen(UiTheme.Paper, 1.6f))
+                {
+                    e.Graphics.DrawLine(pen, 16, 9, 16, 23);
+                    e.Graphics.DrawLine(pen, 9, 16, 23, 16);
+                }
+            };
+            plus.Click += delegate { BrowseFiles(); };
+            strip.Controls.Add(plus);
+
+            Label stripTitle = UiTheme.MakeLabel("拖入 PPT，或点击选择", UiTheme.BodyBold, UiTheme.Ink);
+            stripTitle.Location = new Point(54, 11);
+            strip.Controls.Add(stripTitle);
+
+            Label stripHint = UiTheme.MakeLabel("支持 .pptx / .pptm，可一次拖入多个", UiTheme.Small, UiTheme.TextMuted);
+            stripHint.Location = new Point(54, 31);
+            strip.Controls.Add(stripHint);
+
+            FlowLayoutPanel stripTools = new FlowLayoutPanel();
+            stripTools.Dock = DockStyle.Right;
+            stripTools.Width = 212;
+            stripTools.Height = 64;
+            stripTools.FlowDirection = FlowDirection.LeftToRight;
+            stripTools.WrapContents = true;
+            stripTools.BackColor = UiTheme.Paper;
+            stripTools.Padding = new Padding(0, 7, 6, 0);
+
+            _btnAddFiles = UiTheme.SecondaryButton("添加文件", 84, 24);
+            _btnAddFiles.Margin = new Padding(0, 0, 6, 4);
+            _btnAddFiles.Click += delegate { BrowseFiles(); };
+            stripTools.Controls.Add(_btnAddFiles);
+
+            _btnAddFolder = UiTheme.SecondaryButton("添加文件夹", 96, 24);
+            _btnAddFolder.Margin = new Padding(0, 0, 6, 4);
+            _btnAddFolder.Click += delegate { BrowseFolder(); };
+            stripTools.Controls.Add(_btnAddFolder);
+
+            _btnRemove = UiTheme.SecondaryButton("移除", 56, 24);
+            _btnRemove.Margin = new Padding(0, 0, 6, 0);
+            _btnRemove.Enabled = false;
+            _btnRemove.Click += delegate { RemoveSelectedRows(); };
+            stripTools.Controls.Add(_btnRemove);
+
+            _btnClear = UiTheme.SecondaryButton("清空", 50, 24);
+            _btnClear.Margin = new Padding(0, 0, 0, 0);
+            _btnClear.Enabled = false;
+            _btnClear.Click += delegate { ClearRows(); };
+            stripTools.Controls.Add(_btnClear);
+
+            strip.Controls.Add(stripTools);
+            _runControls.Add(_btnAddFiles);
+            _runControls.Add(_btnAddFolder);
+            _runControls.Add(_btnRemove);
+            _runControls.Add(_btnClear);
+            panel.Controls.Add(strip, 0, 1);
+
+            _listHost = new FluentFrame();
+            _listHost.Dock = DockStyle.Fill;
+            _listHost.Margin = new Padding(0);
+            _listHost.BackColor = UiTheme.Paper;
+            _listHost.Padding = new Padding(1);
+            _listHost.AllowDrop = true;
+            _listHost.DragEnter += OnFilesDragEnter;
+            _listHost.DragDrop += OnFilesDragDrop;
+            panel.Controls.Add(_listHost, 0, 2);
+
+            _filesList = new FluentListView();
+            _filesList.Dock = DockStyle.Fill;
+            _filesList.View = View.Details;
+            _filesList.FullRowSelect = true;
+            _filesList.MultiSelect = true;
+            _filesList.HideSelection = false;
+            _filesList.ShowItemToolTips = true;
+            _filesList.GridLines = false;
+            _filesList.BorderStyle = BorderStyle.None;
+            _filesList.Font = UiTheme.Body;
+            _filesList.ForeColor = UiTheme.TextMain;
+            _filesList.BackColor = UiTheme.Paper;
+            _filesList.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+            _filesList.AllowDrop = true;
+            _filesList.DragEnter += OnFilesDragEnter;
+            _filesList.DragDrop += OnFilesDragDrop;
+            _filesList.Resize += delegate { AdjustNameColumn(); };
+            _filesList.SelectedIndexChanged += delegate { UpdateFileButtons(); };
+            _filesList.ItemActivate += delegate { OpenRowOutput(RowFromSelection()); };
+            _filesList.MouseDown += OnFilesMouseDown;
+
+            _filesList.Columns.Add("文件名", 210, HorizontalAlignment.Left);
+            _filesList.Columns.Add("页数", 44, HorizontalAlignment.Center);
+            _filesList.Columns.Add("大小", 64, HorizontalAlignment.Right);
+            _filesList.Columns.Add("状态", 70, HorizontalAlignment.Left);
+            _filesList.Columns.Add("输出位置", 120, HorizontalAlignment.Left);
+            _listHost.Controls.Add(_filesList);
+
+            DropZone drop = new DropZone();
+            drop.Dock = DockStyle.Fill;
+            drop.Title = "拖入 PPT 开始体检";
+            drop.Hint = "或 浏览文件 · 一次可加入多个";
+            drop.AllowDrop = true;
+            drop.DragEnter += OnFilesDragEnter;
+            drop.DragDrop += OnFilesDragDrop;
+            drop.Click += delegate { if (!_running) BrowseFiles(); };
+            _emptyHint = drop;
+            _listHost.Controls.Add(drop);
+            drop.BringToFront();
+
+            FluentBanner risk = new FluentBanner();
+            _riskPanel = risk;
+            risk.Dock = DockStyle.Fill;
+            risk.Margin = new Padding(0, 8, 0, 0);
+            risk.Padding = new Padding(16, 6, 10, 4);
+            _riskText = new Label();
+            _riskText.Dock = DockStyle.Fill;
+            _riskText.AutoSize = false;
+            _riskText.Font = UiTheme.Small;
+            _riskText.ForeColor = UiTheme.WarnFg;
+            _riskText.BackColor = Color.Transparent;
+            _riskText.TextAlign = ContentAlignment.MiddleLeft;
+            _riskText.Text = "添加文件后，这里会显示本次批次的字体与排版风险摘要。";
+            risk.Controls.Add(_riskText);
+            panel.Controls.Add(risk, 0, 3);
+
+            _retentionPanel = BuildRetentionPanel();
+            _retentionPanel.Dock = DockStyle.Fill;
+            _retentionPanel.Margin = new Padding(0, 8, 0, 0);
+            _retentionPanel.Visible = false;
+            panel.Controls.Add(_retentionPanel, 0, 4);
+            return panel;
+        }
+
+        private Panel BuildRetentionPanel()
+        {
+            Panel panel = new Panel();
+            panel.BackColor = UiTheme.Paper;
+            panel.Paint += delegate (object s, PaintEventArgs e)
+            {
+                FluentDraw.DrawHLine(e.Graphics, UiTheme.LineStrong, 0, panel.Width, 0);
+            };
+
+            Label title = UiTheme.MakeLabel("固化后仍会保留", UiTheme.SmallBold, UiTheme.Ink);
+            title.Location = new Point(0, 7);
+            panel.Controls.Add(title);
+
+            Label note = UiTheme.MakeLabel("无需额外设置", UiTheme.Micro, UiTheme.MutedLight);
+            note.AutoSize = false;
+            note.TextAlign = ContentAlignment.MiddleRight;
+            note.Location = new Point(260, 7);
+            note.Size = new Size(220, 16);
+            note.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            panel.Controls.Add(note);
+
+            string[] heads = new string[] { "音频 / 视频", "超链接", "切换与动画", "PDF 副本" };
+            string[] lines = new string[] { "留在原位置", "仍可点击跳转", "逐页按形状固化", "可选同步导出" };
+            Label[] headLabels = new Label[4];
+            Label[] lineLabels = new Label[4];
+            for (int i = 0; i < 4; i++)
+            {
+                Label head = UiTheme.MakeLabel(heads[i], UiTheme.SmallBold, UiTheme.Ink);
+                head.Location = new Point(i * 128, 26);
+                panel.Controls.Add(head);
+                headLabels[i] = head;
+                Label line = UiTheme.MakeLabel(lines[i], UiTheme.Micro, UiTheme.TextMuted);
+                line.Location = new Point(i * 128, 42);
+                panel.Controls.Add(line);
+                lineLabels[i] = line;
+            }
+            panel.Resize += delegate
+            {
+                int column = Math.Max(96, panel.ClientSize.Width / 4);
+                for (int i = 0; i < 4; i++)
+                {
+                    if (headLabels[i] != null) headLabels[i].Location = new Point(i * column, 26);
+                    if (lineLabels[i] != null) lineLabels[i].Location = new Point(i * column, 42);
+                }
+            };
+            return panel;
+        }
+
+        private Control BuildHeader()
+        {
+            GlassNavBar header = new GlassNavBar();
+            header.Dock = DockStyle.Fill;
             header.Margin = new Padding(0, 0, 0, 6);
-            header.BackColor = UiTheme.WindowBg;
 
             FluentLogo logo = new FluentLogo();
-            logo.Location = new Point(0, 2);
+            logo.Location = new Point(10, 4);
             header.Controls.Add(logo);
 
             Label title = UiTheme.MakeLabel("PPT 到 UOS 兼容工具", UiTheme.Title, UiTheme.TextMain);
-            title.Location = new Point(46, 1);
+            title.Location = new Point(56, 3);
             header.Controls.Add(title);
 
             Label sub = UiTheme.MakeLabel(
                 "把 Windows 上制作的 PPT 处理成在统信 UOS 上不串行、不错位、字体正确的版本",
                 UiTheme.Subtitle, UiTheme.TextMuted);
-            sub.Location = new Point(48, 32);
+            sub.Location = new Point(58, 34);
             header.Controls.Add(sub);
 
             FlowLayoutPanel actions = new FlowLayoutPanel();
@@ -282,7 +1444,7 @@ namespace PPTUOS
             actions.Width = 396;
             actions.FlowDirection = FlowDirection.RightToLeft;
             actions.WrapContents = false;
-            actions.Padding = new Padding(0, 6, 0, 0);
+            actions.Padding = new Padding(0, 8, 8, 0);
             actions.BackColor = Color.Transparent;
 
             Button btnAbout = UiTheme.SecondaryButton("关于", UiTheme.Glyph.Info, 76, 28);
@@ -313,7 +1475,7 @@ namespace PPTUOS
 
             TableLayoutPanel layout = new TableLayoutPanel();
             layout.Dock = DockStyle.Fill;
-            layout.BackColor = Color.White;
+            layout.BackColor = UiTheme.Card;
             layout.ColumnCount = 1;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layout.RowCount = 2;
@@ -326,7 +1488,7 @@ namespace PPTUOS
             flow.WrapContents = false;
             flow.FlowDirection = FlowDirection.LeftToRight;
             flow.Margin = new Padding(0);
-            flow.BackColor = Color.White;
+            flow.BackColor = UiTheme.Card;
 
             string[] texts = new string[]
             {
@@ -340,7 +1502,7 @@ namespace PPTUOS
                 radio.AutoSize = true;
                 radio.Font = UiTheme.BodyBold;
                 radio.ForeColor = UiTheme.TextMain;
-                radio.BackColor = Color.White;
+                radio.BackColor = UiTheme.Card;
                 radio.Margin = new Padding(0, 3, 28, 0);
                 radio.Checked = (i == 0);
                 int index = i;
@@ -360,7 +1522,7 @@ namespace PPTUOS
             _modeDesc.TextAlign = ContentAlignment.MiddleLeft;
             _modeDesc.Font = UiTheme.Body;
             _modeDesc.ForeColor = UiTheme.TextMuted;
-            _modeDesc.BackColor = Color.White;
+            _modeDesc.BackColor = UiTheme.Card;
             _modeDesc.Text = ModeDescriptions[0];
             layout.Controls.Add(_modeDesc, 0, 1);
 
@@ -393,7 +1555,7 @@ namespace PPTUOS
 
             TableLayoutPanel layout = new TableLayoutPanel();
             layout.Dock = DockStyle.Fill;
-            layout.BackColor = Color.White;
+            layout.BackColor = UiTheme.Card;
             layout.ColumnCount = 1;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layout.RowCount = 2;
@@ -405,7 +1567,7 @@ namespace PPTUOS
             tools.WrapContents = false;
             tools.FlowDirection = FlowDirection.LeftToRight;
             tools.Margin = new Padding(0, 0, 0, 4);
-            tools.BackColor = Color.White;
+            tools.BackColor = UiTheme.Card;
 
             _btnAddFiles = UiTheme.SecondaryButton("添加文件…", UiTheme.Glyph.Add, 118, 28);
             _btnAddFiles.Margin = new Padding(0, 0, 6, 0);
@@ -443,7 +1605,7 @@ namespace PPTUOS
             _listHost = new FluentFrame();
             _listHost.Dock = DockStyle.Fill;
             _listHost.Margin = new Padding(0);
-            _listHost.BackColor = Color.White;
+            _listHost.BackColor = UiTheme.FrameBed;
             _listHost.Padding = new Padding(1);
             _listHost.AllowDrop = true;
             _listHost.DragEnter += OnFilesDragEnter;
@@ -461,7 +1623,7 @@ namespace PPTUOS
             _filesList.BorderStyle = BorderStyle.None;
             _filesList.Font = UiTheme.Body;
             _filesList.ForeColor = UiTheme.TextMain;
-            _filesList.BackColor = Color.White;
+            _filesList.BackColor = UiTheme.FrameBed;
             _filesList.HeaderStyle = ColumnHeaderStyle.Nonclickable;
             _filesList.AllowDrop = true;
             _filesList.DragEnter += OnFilesDragEnter;
@@ -478,21 +1640,21 @@ namespace PPTUOS
             _filesList.Columns.Add("输出位置", 200, HorizontalAlignment.Left);
             _listHost.Controls.Add(_filesList);
 
-            _emptyHint = new Label();
-            _emptyHint.Dock = DockStyle.Fill;
-            _emptyHint.TextAlign = ContentAlignment.MiddleCenter;
-            _emptyHint.Font = UiTheme.Body;
-            _emptyHint.ForeColor = UiTheme.MutedLight;
-            _emptyHint.BackColor = Color.White;
-            _emptyHint.Cursor = Cursors.Hand;
-            _emptyHint.AutoSize = false;
-            _emptyHint.Text = "尚未添加文件\r\n\r\n把 .pptx / .pptm 文件或整个文件夹拖到这里\r\n也可以点击这里，或使用上方「添加文件…」按钮";
-            _emptyHint.AllowDrop = true;
-            _emptyHint.DragEnter += OnFilesDragEnter;
-            _emptyHint.DragDrop += OnFilesDragDrop;
-            _emptyHint.Click += delegate { if (!_running) BrowseFiles(); };
-            _listHost.Controls.Add(_emptyHint);
-            _emptyHint.BringToFront();
+            Label oldEmpty = new Label();
+            oldEmpty.Dock = DockStyle.Fill;
+            oldEmpty.TextAlign = ContentAlignment.MiddleCenter;
+            oldEmpty.Font = UiTheme.Body;
+            oldEmpty.ForeColor = UiTheme.MutedLight;
+            oldEmpty.BackColor = UiTheme.FrameBed;
+            oldEmpty.Cursor = Cursors.Hand;
+            oldEmpty.AutoSize = false;
+            oldEmpty.Text = "尚未添加文件";
+            oldEmpty.AllowDrop = true;
+            oldEmpty.DragEnter += OnFilesDragEnter;
+            oldEmpty.DragDrop += OnFilesDragDrop;
+            oldEmpty.Click += delegate { if (!_running) BrowseFiles(); };
+            _listHost.Controls.Add(oldEmpty);
+            oldEmpty.BringToFront();
 
             group.Controls.Add(layout);
             return group;
@@ -506,9 +1668,10 @@ namespace PPTUOS
 
             _optionsHost = new Panel();
             _optionsHost.Dock = DockStyle.Fill;
-            _optionsHost.BackColor = Color.White;
+            _optionsHost.BackColor = UiTheme.Card;
             _optionsHost.AutoScroll = true;
             _optionsHost.Padding = new Padding(0, 2, 4, 2);
+            _optionsHost.HandleCreated += delegate { NativeTheme.ApplyDarkScrollbar(_optionsHost); };
             _runControls.Add(_optionsHost);
 
             _optionPanels = new TableLayoutPanel[5];
@@ -538,7 +1701,7 @@ namespace PPTUOS
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             panel.Padding = new Padding(0);
             panel.Margin = new Padding(0);
-            panel.BackColor = Color.White;
+            panel.BackColor = UiTheme.Card;
             return panel;
         }
 
@@ -560,7 +1723,7 @@ namespace PPTUOS
             flow.WrapContents = false;
             flow.FlowDirection = FlowDirection.LeftToRight;
             flow.Margin = new Padding(0);
-            flow.BackColor = Color.White;
+            flow.BackColor = UiTheme.Card;
             foreach (Control c in controls) flow.Controls.Add(c);
             return flow;
         }
@@ -607,7 +1770,7 @@ namespace PPTUOS
             radio.AutoSize = true;
             radio.Font = UiTheme.Body;
             radio.ForeColor = UiTheme.TextMain;
-            radio.BackColor = Color.White;
+            radio.BackColor = UiTheme.Card;
             radio.Margin = new Padding(0, 2, 16, 2);
             radio.Checked = isChecked;
             return radio;
@@ -620,7 +1783,7 @@ namespace PPTUOS
             check.AutoSize = true;
             check.Font = UiTheme.Body;
             check.ForeColor = UiTheme.TextMain;
-            check.BackColor = Color.White;
+            check.BackColor = UiTheme.Card;
             check.Margin = new Padding(0, 2, 16, 2);
             check.Checked = isChecked;
             return check;
@@ -634,14 +1797,13 @@ namespace PPTUOS
             combo.Font = UiTheme.Body;
             combo.Width = width;
             combo.Margin = new Padding(0, 1, 8, 0);
-            combo.BackColor = Color.White;
+            combo.BackColor = UiTheme.Card;
             return combo;
         }
 
         private TableLayoutPanel BuildDiagnosePanel()
         {
             TableLayoutPanel panel = MakeOptionPanel();
-            AddOptionRow(panel, IntroLabel("只扫描文件并生成报告，不修改任何文件。适合先确认字体缺失、固定行距与自动调整的风险。", 38), 6);
             AddOptionRow(panel, SectionLabel("报告保存位置"), 4);
 
             _rdoReportBeside = MakeRadio("保存到源文件所在目录（推荐）", true);
@@ -655,7 +1817,6 @@ namespace PPTUOS
         private TableLayoutPanel BuildFlattenPanel()
         {
             TableLayoutPanel panel = MakeOptionPanel();
-            AddOptionRow(panel, IntroLabel("每页渲染成高清图片后写回 PPT：UOS 上显示与 Windows 完全一致，但文件不能再编辑。", 38), 6);
 
             _flattenWarn = new FluentBanner();
             _flattenWarn.Dock = DockStyle.Top;
@@ -690,14 +1851,14 @@ namespace PPTUOS
             AddOptionRow(panel, MakeRow(_chkPdf, _chkTransitions), 4);
 
             _chkFlattenBackup = MakeCheck("保留原始可编辑副本（推荐）", true);
-            AddOptionRow(panel, MakeRow(_chkAnimations, _chkFlattenBackup), 8);
+            AddOptionRow(panel, MakeRow(_chkAnimations), 2);
+            AddOptionRow(panel, MakeRow(_chkFlattenBackup), 8);
             return panel;
         }
 
         private TableLayoutPanel BuildRemapPanel()
         {
             TableLayoutPanel panel = MakeOptionPanel();
-            AddOptionRow(panel, IntroLabel("保持文字可编辑：把缺失字体替换成 UOS 已有字体，并修正会导致串行、错位的排版属性。", 38), 0);
 
             _chkFixSpacing = MakeCheck("自动修正固定行距（磅值 → 倍数，防止串行）", true);
             AddOptionRow(panel, MakeRow(_chkFixSpacing), 2);
@@ -726,7 +1887,7 @@ namespace PPTUOS
             _lblMappingSummary.AutoSize = true;
             _lblMappingSummary.Font = UiTheme.Small;
             _lblMappingSummary.ForeColor = UiTheme.TextMuted;
-            _lblMappingSummary.BackColor = Color.White;
+            _lblMappingSummary.BackColor = UiTheme.Card;
             _lblMappingSummary.Margin = new Padding(0, 6, 0, 0);
             _lblMappingSummary.Text = "当前：内置映射表";
             AddOptionRow(panel, MakeRow(_btnEditMapping, _lblMappingSummary), 2);
@@ -747,7 +1908,7 @@ namespace PPTUOS
             _lblUosRemap.Height = 16;
             _lblUosRemap.Font = UiTheme.Small;
             _lblUosRemap.ForeColor = UiTheme.TextMuted;
-            _lblUosRemap.BackColor = Color.White;
+            _lblUosRemap.BackColor = UiTheme.Card;
             _lblUosRemap.Text = "UOS 字体清单：内置默认";
             AddOptionRow(panel, _lblUosRemap, 0);
             return panel;
@@ -756,7 +1917,6 @@ namespace PPTUOS
         private TableLayoutPanel BuildFontPackPanel()
         {
             TableLayoutPanel panel = MakeOptionPanel();
-            AddOptionRow(panel, IntroLabel("导出 PPT 用到的字体，并生成 UOS 一键安装脚本。", 20), 4);
 
             AddOptionRow(panel, SectionLabel("导出范围"), 2);
             _rdoPackMissing = MakeRadio("只包含缺失字体（推荐，体积小）", true);
@@ -772,7 +1932,7 @@ namespace PPTUOS
             _lblUosPack.Height = 16;
             _lblUosPack.Font = UiTheme.Small;
             _lblUosPack.ForeColor = UiTheme.TextMuted;
-            _lblUosPack.BackColor = Color.White;
+            _lblUosPack.BackColor = UiTheme.Card;
             _lblUosPack.Text = "UOS 字体清单：内置默认";
             AddOptionRow(panel, _lblUosPack, 0);
 
@@ -783,7 +1943,6 @@ namespace PPTUOS
         private TableLayoutPanel BuildEmbedPanel()
         {
             TableLayoutPanel panel = MakeOptionPanel();
-            AddOptionRow(panel, IntroLabel("用 PowerPoint 把用到的字体直接写进 PPT：对方电脑没装这些字体也能正常显示，文字仍可编辑。", 30), 4);
 
             AddOptionRow(panel, SectionLabel("兜底处理"), 2);
             _chkEmbedRemap = MakeCheck("无法嵌入的字体自动映射为 UOS 字体（推荐）", true);
@@ -797,7 +1956,7 @@ namespace PPTUOS
             _lblEmbedInfo.Height = 16;
             _lblEmbedInfo.Font = UiTheme.Small;
             _lblEmbedInfo.ForeColor = UiTheme.TextMuted;
-            _lblEmbedInfo.BackColor = Color.White;
+            _lblEmbedInfo.BackColor = UiTheme.Card;
             _lblEmbedInfo.Text = "字体清单：内置默认";
             AddOptionRow(panel, _lblEmbedInfo, 0);
             return panel;
@@ -812,7 +1971,7 @@ namespace PPTUOS
 
             TableLayoutPanel layout = new TableLayoutPanel();
             layout.Dock = DockStyle.Fill;
-            layout.BackColor = Color.White;
+            layout.BackColor = UiTheme.Card;
             layout.ColumnCount = 1;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layout.RowCount = 2;
@@ -824,7 +1983,7 @@ namespace PPTUOS
             tools.WrapContents = false;
             tools.FlowDirection = FlowDirection.RightToLeft;
             tools.Margin = new Padding(0, 0, 0, 4);
-            tools.BackColor = Color.White;
+            tools.BackColor = UiTheme.Card;
 
             _btnCopyLog = UiTheme.SecondaryButton("复制全部", UiTheme.Glyph.Copy, 96, 22);
             _btnCopyLog.Margin = new Padding(6, 0, 0, 0);
@@ -877,7 +2036,7 @@ namespace PPTUOS
 
             TableLayoutPanel layout = new TableLayoutPanel();
             layout.Dock = DockStyle.Fill;
-            layout.BackColor = Color.White;
+            layout.BackColor = UiTheme.Card;
             layout.ColumnCount = 2;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340F));
@@ -927,7 +2086,7 @@ namespace PPTUOS
             TableLayoutPanel progressRow = new TableLayoutPanel();
             progressRow.Dock = DockStyle.Fill;
             progressRow.Margin = new Padding(0, 0, 12, 0);
-            progressRow.BackColor = Color.White;
+            progressRow.BackColor = UiTheme.Card;
             progressRow.ColumnCount = 1;
             progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             progressRow.RowCount = 2;
@@ -939,7 +2098,7 @@ namespace PPTUOS
             _lblStage.AutoSize = false;
             _lblStage.Font = UiTheme.Small;
             _lblStage.ForeColor = UiTheme.TextMuted;
-            _lblStage.BackColor = Color.White;
+            _lblStage.BackColor = UiTheme.Card;
             _lblStage.AutoEllipsis = true;
             _lblStage.TextAlign = ContentAlignment.MiddleLeft;
             _lblStage.Text = "等待开始";
@@ -960,7 +2119,7 @@ namespace PPTUOS
             actions.FlowDirection = FlowDirection.RightToLeft;
             actions.WrapContents = false;
             actions.Margin = new Padding(0, 0, 8, 2);
-            actions.BackColor = Color.White;
+            actions.BackColor = UiTheme.Card;
 
             _btnStart = UiTheme.PrimaryButton("开始处理", UiTheme.Glyph.Play, 168, 38);
             _btnStart.Margin = new Padding(8, 2, 0, 0);
@@ -981,7 +2140,7 @@ namespace PPTUOS
             _lblStatus.AutoSize = false;
             _lblStatus.Font = UiTheme.Small;
             _lblStatus.ForeColor = UiTheme.TextMuted;
-            _lblStatus.BackColor = Color.White;
+            _lblStatus.BackColor = UiTheme.Card;
             _lblStatus.AutoEllipsis = true;
             _lblStatus.TextAlign = ContentAlignment.MiddleLeft;
             _lblStatus.Text = "就绪：请添加 .pptx / .pptm 文件后开始处理。";
@@ -1033,6 +2192,16 @@ namespace PPTUOS
                 _modeRadios[i].Checked = (i == index);
             }
             _modeDesc.Text = ModeDescriptions[index];
+            if (_modeKicker != null) _modeKicker.Text = ModeKickers[index];
+            if (_modeTitleBig != null) _modeTitleBig.Text = ModeTitles[index];
+            if (!_running)
+            {
+                if (_headTitle != null) _headTitle.Text = ModeHeadlines[index];
+                if (_headSub != null) _headSub.Text = ModeSubtitles[index];
+            }
+            if (_retentionPanel != null) _retentionPanel.Visible = (index == 1);
+            DropZone drop = _emptyHint as DropZone;
+            if (drop != null) drop.Title = "拖入 PPT 开始" + ModeActions[index];
             if (_optionPanels != null)
             {
                 for (int i = 0; i < _optionPanels.Length; i++)
@@ -1042,7 +2211,11 @@ namespace PPTUOS
             }
             if (_optionsHost != null) _optionsHost.AutoScrollPosition = new Point(0, 0);
             UpdateFlattenWarn();
-            if (_btnStart != null) _btnStart.Text = index == 3 ? "生成字体包" : (index == 4 ? "开始嵌入" : "开始处理");
+            if (_btnStart != null)
+            {
+                string baseText = ModeStartTexts[index];
+                _btnStart.Text = _rows.Count > 0 ? baseText + "  " + _rows.Count + " 个文件" : baseText;
+            }
         }
 
         private void UpdateFlattenWarn()
@@ -1094,6 +2267,46 @@ namespace PPTUOS
             }
         }
 
+        private void ApplyPreviewRunning()
+        {
+            try
+            {
+                if (_rows.Count > 1)
+                {
+                    _rows[1].State = RowState.Running;
+                    UpdateRowVisual(_rows[1]);
+                }
+                SetRunning(true);
+                if (_headKicker != null) _headKicker.Text = "RUNNING / 正在固化";
+                if (_headTitle != null) _headTitle.Text = "第 2 个文件 · 第 12 / 18 页";
+                if (_headSub != null)
+                    _headSub.Text = "产品路线图（对外版）.pptx  →  产品路线图（对外版）_UOS.pptx";
+                if (_runPercent != null) _runPercent.Text = "66%";
+                if (_progress != null) _progress.Value = 66;
+                if (_runStage != null) _runStage.Text = "总进度 2 / 3 文件";
+                if (_runFile != null) _runFile.Text = "第 2 个文件 · 12 / 18 页";
+                if (_lblStage != null)
+                    _lblStage.Text = "通过 PowerPoint 导出第 12 页为 150 DPI PNG，再写回幻灯片背景。";
+                if (_lblStatus != null)
+                {
+                    _lblStatus.Text = "正在渲染第 12 页…";
+                    _lblStatus.ForeColor = UiTheme.Signal;
+                }
+                _logExpanded = true;
+                if (_logHost != null) _logHost.Visible = true;
+                if (_logToggle != null) _logToggle.Text = "收起";
+                if (_logRowStyle != null) _logRowStyle.Height = 210F;
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        internal void EndPreviewSession()
+        {
+            if (_running) SetRunning(false);
+        }
+
         // ==================== 生命周期 ====================
         protected override void OnLoad(EventArgs e)
         {
@@ -1108,6 +2321,8 @@ namespace PPTUOS
                 UpdateOutputControls();
                 if (_previewDemo) SetDemoData();
                 UpdateEmptyState();
+                if (Environment.GetEnvironmentVariable("PPTUOS_PREVIEW_RUNNING") == "1")
+                    ApplyPreviewRunning();
                 UpdateIdleStatus();
                 AdjustNameColumn();
             }
@@ -1495,8 +2710,51 @@ namespace PPTUOS
             if (_emptyHint == null || _filesList == null) return;
             bool empty = _filesList.Items.Count == 0;
             _emptyHint.Visible = empty;
+            _filesList.Visible = !empty;
             if (empty) _emptyHint.BringToFront();
+            if (_filesHeading != null)
+            {
+                _filesHeading.Note = empty
+                    ? "尚未添加文件"
+                    : _rows.Count + " 个文件 · " + FormatSize(TotalFileSize());
+            }
+            if (_metaQueue != null)
+            {
+                _metaQueue.Value = _rows.Count == 0 ? "0 个文件" : _rows.Count + " 个 · " + FormatSize(TotalFileSize());
+            }
+            if (_riskText != null)
+            {
+                int failed = 0;
+                foreach (FileRow row in _rows)
+                {
+                    if (row.State == RowState.Failed) failed++;
+                }
+                if (_rows.Count == 0)
+                {
+                    _riskText.Text = "添加文件后，这里会显示本次批次的字体与排版风险摘要。";
+                }
+                else if (failed > 0)
+                {
+                    _riskText.Text = "预计 " + failed + " 个文件需要关注。先诊断，再决定固化或映射；运行日志里有逐条原因。";
+                }
+                else
+                {
+                    _riskText.Text = _rows.Count + " 个文件已进入队列。处理中可继续查看逐文件状态，随时取消剩余任务。";
+                }
+            }
+            if (_btnStart != null && !_running)
+            {
+                string baseText = ModeStartTexts[_currentModeIndex];
+                _btnStart.Text = _rows.Count > 0 ? baseText + "  " + _rows.Count + " 个文件" : baseText;
+            }
             UpdateFileButtons();
+        }
+
+        private long TotalFileSize()
+        {
+            long total = 0;
+            foreach (FileRow row in _rows) total += row.SizeBytes;
+            return total;
         }
 
         private void UpdateFileButtons()
@@ -1693,6 +2951,7 @@ namespace PPTUOS
             if (_lblMappingSummary == null) return;
             string source = _mappingUserExists ? "用户映射" : "内置映射";
             _lblMappingSummary.Text = "当前：" + source + "（" + _mapping.Count + " 项）";
+            if (_metaFont != null) _metaFont.Value = _mapping.Count + " 项映射";
         }
 
         private void UpdateUosLabels()
@@ -2068,6 +3327,12 @@ namespace PPTUOS
                 if (_progress == null) return;
                 if (_progress.Value != overall) _progress.Value = overall;
                 if (_lblStage != null && stageText.Length > 0) _lblStage.Text = stageText;
+                if (_runPercent != null) _runPercent.Text = overall + "%";
+                if (_runStage != null && stageText.Length > 0) _runStage.Text = stageText;
+                if (_runFile != null)
+                {
+                    _runFile.Text = "第 " + Math.Min(_totalFiles, _currentFileIndex + 1) + " / " + _totalFiles + " 个文件";
+                }
             });
         }
 
@@ -2097,6 +3362,9 @@ namespace PPTUOS
             _lblStage.Text = "正在处理（" + (index + 1) + "/" + _totalFiles + "）：" + row.FileName;
             _lblStatus.ForeColor = UiTheme.TextMuted;
             _lblStatus.Text = "正在处理：" + row.FileName;
+            if (_runPercent != null) _runPercent.Text = overall + "%";
+            if (_runFile != null) _runFile.Text = "第 " + (index + 1) + " / " + _totalFiles + " 个文件 · " + row.FileName;
+            if (_headTitle != null) _headTitle.Text = "第 " + (index + 1) + " 个文件 · 处理中";
         }
 
         private void ApplyResult(int index, FileResult result)
@@ -2200,6 +3468,22 @@ namespace PPTUOS
             }
             if (_btnStart != null) _btnStart.Enabled = !running;
             if (_btnCancel != null) _btnCancel.Enabled = running;
+            if (_idlePanel != null) _idlePanel.Visible = !running;
+            if (_runPanel != null) _runPanel.Visible = running;
+            if (_headKicker != null) _headKicker.Text = running ? "RUNNING / 正在处理" : "WORKBENCH / 转换工作台";
+            if (_headTitle != null) _headTitle.Text = running ? "正在处理文件" : ModeHeadlines[_currentModeIndex];
+            if (_headSub != null)
+            {
+                _headSub.Text = running
+                    ? "可随时取消，已完成文件的产物不会被删除。"
+                    : ModeSubtitles[_currentModeIndex];
+            }
+            if (_filesHeading != null) _filesHeading.Caption = running ? "处理队列" : "待处理文件";
+            if (_riskPanel != null) _riskPanel.Visible = !running;
+            if (_riskRowStyle != null) _riskRowStyle.Height = running ? 0F : 58F;
+            if (_retentionRowStyle != null) _retentionRowStyle.Height = running ? 0F : 64F;
+            if (_retentionPanel != null) _retentionPanel.Visible = !running && _currentModeIndex == 1;
+            if (_filesLayout != null) _filesLayout.PerformLayout();
             if (running) Text = "PPT 到 UOS 兼容工具 - 正在处理…";
             else Text = "PPT 到 UOS 兼容工具";
             UpdateOutputControls();

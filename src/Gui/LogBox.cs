@@ -40,6 +40,12 @@ namespace PPTUOS
             _lines.Clear();
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            NativeTheme.ApplyDarkScrollbar(this);
+        }
+
         protected override void WndProc(ref Message m)
         {
             if ((m.Msg == WmPrint || m.Msg == WmPrintClient) && m.WParam != IntPtr.Zero)

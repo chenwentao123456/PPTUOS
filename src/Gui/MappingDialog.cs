@@ -47,7 +47,7 @@ namespace PPTUOS
             ClientSize = new Size(760, 560);
             MinimumSize = new Size(720, 480);
 
-            TableLayoutPanel root = new TableLayoutPanel();
+            GlassRoot root = new GlassRoot();
             root.Dock = DockStyle.Fill;
             root.Padding = new Padding(12, 10, 12, 10);
             root.ColumnCount = 2;
@@ -70,8 +70,8 @@ namespace PPTUOS
             _grid = new DataGridView();
             _grid.Dock = DockStyle.Fill;
             _grid.Margin = new Padding(0, 0, 8, 8);
-            _grid.BackgroundColor = Color.White;
-            _grid.BorderStyle = BorderStyle.FixedSingle;
+            _grid.BackgroundColor = UiTheme.FrameBed;
+            _grid.BorderStyle = BorderStyle.None;
             _grid.Font = UiTheme.Body;
             _grid.GridColor = UiTheme.Border;
             _grid.RowHeadersVisible = false;
@@ -82,8 +82,16 @@ namespace PPTUOS
             _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             _grid.ColumnHeadersHeight = 32;
             _grid.RowTemplate.Height = 26;
+            _grid.EnableHeadersVisualStyles = false;
+            _grid.ColumnHeadersDefaultCellStyle.BackColor = UiTheme.NightSteel;
+            _grid.ColumnHeadersDefaultCellStyle.ForeColor = UiTheme.TextMuted;
+            _grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = UiTheme.NightSteel;
+            _grid.ColumnHeadersDefaultCellStyle.Font = UiTheme.SmallBold;
+            _grid.DefaultCellStyle.BackColor = UiTheme.Card;
+            _grid.DefaultCellStyle.ForeColor = UiTheme.TextMain;
             _grid.AlternatingRowsDefaultCellStyle.BackColor = UiTheme.ListAlt;
-            _grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(0xE8, 0xF0, 0xFE);
+            _grid.AlternatingRowsDefaultCellStyle.ForeColor = UiTheme.TextMain;
+            _grid.DefaultCellStyle.SelectionBackColor = UiTheme.AccentSoft;
             _grid.DefaultCellStyle.SelectionForeColor = UiTheme.TextMain;
 
             DataGridViewTextBoxColumn colFrom = new DataGridViewTextBoxColumn();
@@ -105,6 +113,7 @@ namespace PPTUOS
             _grid.RowsRemoved += OnGridRowsChanged;
             _grid.SelectionChanged += OnGridSelectionChanged;
             _grid.DataError += OnGridDataError;
+            _grid.HandleCreated += delegate { NativeTheme.ApplyDarkScrollbar(_grid); };
             root.Controls.Add(_grid, 0, 1);
 
             // 右侧操作按钮
@@ -156,6 +165,7 @@ namespace PPTUOS
             Panel footer = new Panel();
             footer.Dock = DockStyle.Fill;
             footer.Margin = new Padding(0);
+            footer.BackColor = UiTheme.WindowBg;
             root.Controls.Add(footer, 0, 2);
             root.SetColumnSpan(footer, 2);
 
@@ -175,11 +185,10 @@ namespace PPTUOS
             actions.FlowDirection = FlowDirection.RightToLeft;
             actions.WrapContents = false;
             actions.Padding = new Padding(0, 4, 0, 4);
+            actions.BackColor = Color.Transparent;
             footer.Controls.Add(actions);
 
-            Button btnOk = UiTheme.SecondaryButton("确定（保存）", 108, 34);
-            btnOk.ForeColor = UiTheme.Accent;
-            btnOk.FlatAppearance.BorderColor = Color.FromArgb(0xA8, 0xC7, 0xF5);
+            Button btnOk = UiTheme.PrimaryButton("确定（保存）", 108, 34);
             btnOk.Margin = new Padding(8, 0, 0, 0);
             btnOk.Click += delegate { SaveAndClose(); };
             actions.Controls.Add(btnOk);

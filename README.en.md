@@ -23,7 +23,7 @@ Render with PowerPoint / WPS or rewrite the OOXML: fixes wrong fonts, broken lin
 
 <p>
   <a href="https://chenwentao123456.github.io/PPTUOS/">🌐 Landing Page</a> ·
-  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ Download v1.0.6</a> ·
+  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ Download v2.0.0</a> ·
   <a href="docs/使用说明.md">📖 User Guide (中文)</a> ·
   <a href="docs/README.md">🧰 Technical Docs</a> ·
   <a href="README.md">🇨🇳 中文</a>
@@ -31,7 +31,7 @@ Render with PowerPoint / WPS or rewrite the OOXML: fixes wrong fonts, broken lin
 
 <img src="docs/gui.png" width="860" alt="PPTUOS UI" />
 
-<sub>Fluent Design · Chinese UI · Single EXE · Fully offline</sub>
+<sub>Swiss International Style · Chinese UI · Single EXE · Fully offline</sub>
 
 </div>
 
@@ -157,7 +157,7 @@ PPTUOS/
 │  ├─ Cli.cs, CliEntry.cs # command-line build
 │  ├─ Core/               # MiniJson · Package(OOXML) · Ox(XML) · FontCatalog
 │  │                      # FontScanner · OfficeCom(COM) · FlattenFixer · RemapFixer · FontPack
-│  └─ Gui/                # Fluent Design UI (MainForm · FluentControls · MappingDialog …)
+│  └─ Gui/                # Swiss International Style UI (MainForm · FluentControls · MappingDialog …)
 ├─ assets/                # embedded resources: mapping table / UOS font list / templates / icon
 ├─ test/                  # sample generator make_sample.py · verify.py · qa.ps1
 ├─ tools/                 # make-cert.ps1 · sign.ps1 (self-signed Authenticode)

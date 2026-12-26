@@ -64,6 +64,7 @@ namespace PPTUOS
                     f.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, f.Width, f.Height));
                     bmp.Save(pngPath, System.Drawing.Imaging.ImageFormat.Png);
                 }
+                f.EndPreviewSession();
                 f.Close();
             }
             Console.WriteLine("UIPREVIEW\t" + pngPath);

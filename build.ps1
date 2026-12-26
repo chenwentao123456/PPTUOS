@@ -6,6 +6,7 @@
 )
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
+if (-not $root) { $root = (Get-Location).Path }
 $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path $csc)) { $csc = "C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe" }
 if (-not (Test-Path $csc)) { throw "csc.exe not found (.NET Framework 4.x required)" }

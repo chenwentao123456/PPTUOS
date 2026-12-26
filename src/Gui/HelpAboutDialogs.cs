@@ -65,7 +65,7 @@ namespace PPTUOS
             MaximizeBox = true;
             FormBorderStyle = FormBorderStyle.Sizable;
 
-            Panel host = new Panel();
+            GlassScenePanel host = new GlassScenePanel();
             host.Dock = DockStyle.Fill;
             host.Padding = new Padding(12, 12, 12, 8);
             Controls.Add(host);
@@ -73,8 +73,8 @@ namespace PPTUOS
             RichTextBox box = new RichTextBox();
             box.Dock = DockStyle.Fill;
             box.ReadOnly = true;
-            box.BorderStyle = BorderStyle.FixedSingle;
-            box.BackColor = Color.White;
+            box.BorderStyle = BorderStyle.None;
+            box.BackColor = UiTheme.FrameBed;
             box.ForeColor = UiTheme.TextMain;
             box.Font = UiTheme.Body;
             box.WordWrap = true;
@@ -82,11 +82,13 @@ namespace PPTUOS
             box.DetectUrls = false;
             box.HideSelection = false;
             box.Text = LoadHelpText();
+            box.HandleCreated += delegate { NativeTheme.ApplyDarkScrollbar(box); };
             host.Controls.Add(box);
 
             Panel footer = new Panel();
             footer.Dock = DockStyle.Bottom;
             footer.Height = 46;
+            footer.BackColor = UiTheme.WindowBg;
             Controls.Add(footer);
 
             FlowLayoutPanel actions = new FlowLayoutPanel();
@@ -95,6 +97,7 @@ namespace PPTUOS
             actions.FlowDirection = FlowDirection.RightToLeft;
             actions.WrapContents = false;
             actions.Padding = new Padding(0, 6, 12, 6);
+            actions.BackColor = Color.Transparent;
             footer.Controls.Add(actions);
 
             Button btnClose = UiTheme.SecondaryButton("关闭", 88, 32);
@@ -135,6 +138,7 @@ namespace PPTUOS
             Panel footer = new Panel();
             footer.Dock = DockStyle.Bottom;
             footer.Height = 52;
+            footer.BackColor = UiTheme.WindowBg;
             Controls.Add(footer);
 
             FlowLayoutPanel actions = new FlowLayoutPanel();
@@ -143,6 +147,7 @@ namespace PPTUOS
             actions.FlowDirection = FlowDirection.RightToLeft;
             actions.WrapContents = false;
             actions.Padding = new Padding(0, 10, 14, 10);
+            actions.BackColor = Color.Transparent;
             footer.Controls.Add(actions);
 
             Button btnOk = UiTheme.SecondaryButton("确定", 88, 32);
@@ -156,9 +161,9 @@ namespace PPTUOS
             btnCopy.Click += delegate { CopyEnvironment(); };
             actions.Controls.Add(btnCopy);
 
-            TableLayoutPanel root = new TableLayoutPanel();
+            GlassRoot root = new GlassRoot();
             root.Dock = DockStyle.Fill;
-            root.Padding = new Padding(20, 16, 20, 8);
+            root.Padding = new Padding(24, 18, 24, 8);
             root.ColumnCount = 1;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             Controls.Add(root);
@@ -300,6 +305,7 @@ namespace PPTUOS
             Panel footer = new Panel();
             footer.Dock = DockStyle.Bottom;
             footer.Height = 52;
+            footer.BackColor = UiTheme.WindowBg;
             Controls.Add(footer);
 
             FlowLayoutPanel actions = new FlowLayoutPanel();
@@ -308,6 +314,7 @@ namespace PPTUOS
             actions.FlowDirection = FlowDirection.RightToLeft;
             actions.WrapContents = false;
             actions.Padding = new Padding(0, 10, 14, 10);
+            actions.BackColor = Color.Transparent;
             footer.Controls.Add(actions);
 
             Button btnClose = UiTheme.SecondaryButton("关闭", 88, 32);
@@ -324,7 +331,7 @@ namespace PPTUOS
             btnText.Click += delegate { SaveReport(".txt"); };
             actions.Controls.Add(btnText);
 
-            Panel host = new Panel();
+            GlassScenePanel host = new GlassScenePanel();
             host.Dock = DockStyle.Fill;
             host.Padding = new Padding(12, 12, 12, 4);
             Controls.Add(host);
@@ -333,8 +340,8 @@ namespace PPTUOS
             RichTextBox box = new RichTextBox();
             box.Dock = DockStyle.Fill;
             box.ReadOnly = true;
-            box.BorderStyle = BorderStyle.FixedSingle;
-            box.BackColor = Color.White;
+            box.BorderStyle = BorderStyle.None;
+            box.BackColor = UiTheme.FrameBed;
             box.ForeColor = UiTheme.TextMain;
             box.Font = UiTheme.Mono;
             box.WordWrap = false;
@@ -342,6 +349,7 @@ namespace PPTUOS
             box.DetectUrls = false;
             box.HideSelection = false;
             box.Text = BuildReportText();
+            box.HandleCreated += delegate { NativeTheme.ApplyDarkScrollbar(box); };
             host.Controls.Add(box);
         }
 

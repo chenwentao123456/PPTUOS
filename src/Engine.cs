@@ -15,7 +15,7 @@ namespace PPTUOS
     /// </summary>
     public static class Engine
     {
-        public const string Version = "1.0.6";
+        public const string Version = "2.0.0";
 
         // ---------------------------------------------------------------- 环境
 

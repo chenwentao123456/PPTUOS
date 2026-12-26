@@ -23,7 +23,7 @@
 
 <p>
   <a href="https://chenwentao123456.github.io/PPTUOS/">🌐 在线宣传页</a> ·
-  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ 下载 v1.0.6</a> ·
+  <a href="https://github.com/chenwentao123456/PPTUOS/releases/latest">⬇️ 下载 v2.0.0</a> ·
   <a href="docs/使用说明.md">📖 使用说明</a> ·
   <a href="docs/README.md">🧰 技术文档</a> ·
   <a href="README.en.md">🇬🇧 English</a>
@@ -31,7 +31,7 @@
 
 <img src="docs/gui.png" width="860" alt="PPTUOS 界面" />
 
-<sub>Fluent Design · 中文界面 · 单文件免安装 · 全程离线</sub>
+<sub>瑞士国际主义 · 中文界面 · 单文件免安装 · 全程离线</sub>
 
 </div>
 
@@ -65,6 +65,9 @@ UOS 自带的是思源、文泉驿这类开源字体，没有**微软雅黑 / �
 
 > [!TIP]
 > 拿不准就两种都做：**PDF / 图片版**给汇报用，**映射版**留着自己改。
+
+> [!NOTE]
+> **2.0.0 全新界面**：采用瑞士国际主义风格重构——黑色模式导航、直角细线控件、自绘标题栏与窗口边框；五种模式与命令行参数保持不变。
 
 > [!NOTE]
 > **1.0.6 新增「字体嵌入」**：用 PowerPoint 把用到的字体写进 PPT（标准 OOXML `p:embeddedFontLst`），对方电脑不装字体也能正确显示，文字仍可编辑。
@@ -158,7 +161,7 @@ PPTUOS/
 │  ├─ Cli.cs, CliEntry.cs # 命令行版
 │  ├─ Core/               # MiniJson · Package(OOXML) · Ox(XML) · FontCatalog
 │  │                      # FontScanner · OfficeCom(COM) · FlattenFixer · RemapFixer · FontPack
-│  └─ Gui/                # Fluent Design 界面（MainForm · FluentControls · MappingDialog …）
+│  └─ Gui/                # 瑞士国际主义界面（MainForm · FluentControls · MappingDialog …）
 ├─ assets/                # 内嵌资源：映射表 / UOS 字体清单 / 字体包脚本模板 / 图标
 ├─ test/                  # 样本生成 make_sample.py · verify.py · qa.ps1
 ├─ tools/                 # make-cert.ps1 · sign.ps1（自签名）

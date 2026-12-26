@@ -3,58 +3,79 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Text;
 using System.Windows.Forms;
-using Microsoft.Win32;
 
 namespace PPTUOS
 {
     /// <summary>
-    /// 界面统一主题（Fluent Design / Windows 11 风格）：配色、字体与常用控件工厂。
-    /// 浅灰中性底 + 纯白圆角卡片 + 系统强调色，正文 Microsoft YaHei UI 9.5pt。
+    /// 界面统一主题：瑞士国际主义（Swiss / International Typographic Style）。
+    /// 纸白底、墨黑字、唯一信号红；零圆角、零阴影、零渐变，用栏线与字号建立层级。
     /// </summary>
     internal static class UiTheme
     {
-        // ---------------- 中性色（Fluent 浅色主题） ----------------
-        public static readonly Color WindowBg = Color.FromArgb(0xF3, 0xF3, 0xF3);
-        public static readonly Color Card = Color.FromArgb(0xFF, 0xFF, 0xFF);
-        public static readonly Color PanelWhite = Color.FromArgb(0xFF, 0xFF, 0xFF);
-        public static readonly Color Border = Color.FromArgb(0xE5, 0xE5, 0xE5);
-        public static readonly Color BorderStrong = Color.FromArgb(0xD4, 0xD4, 0xD4);
-        public static readonly Color TextMain = Color.FromArgb(0x1A, 0x1A, 0x1A);
-        public static readonly Color TextMuted = Color.FromArgb(0x5F, 0x5F, 0x5F);
-        public static readonly Color MutedLight = Color.FromArgb(0x8A, 0x8A, 0x8A);
-        public static readonly Color DisabledText = Color.FromArgb(0xA0, 0xA0, 0xA0);
-        public static readonly Color Hover = Color.FromArgb(0xF5, 0xF5, 0xF5);
-        public static readonly Color Pressed = Color.FromArgb(0xEB, 0xEB, 0xEB);
-        public static readonly Color SecondaryBg = Color.FromArgb(0xFD, 0xFD, 0xFD);
-        public static readonly Color LogBg = Color.FromArgb(0xFA, 0xFA, 0xFA);
+        // ---------------- 基础色 ----------------
+        public static readonly Color Paper = Color.FromArgb(0xFF, 0xFF, 0xFF);
+        public static readonly Color Ink = Color.FromArgb(0x0A, 0x0A, 0x0A);
+        public static readonly Color Signal = Color.FromArgb(0xE0, 0x00, 0x00);
+        public static readonly Color Gray = Color.FromArgb(0x75, 0x75, 0x75);
+        public static readonly Color Wash = Color.FromArgb(0xFA, 0xFA, 0xFA);
+        public static readonly Color Line = Color.FromArgb(0xE6, 0xE6, 0xE6);
+        public static readonly Color LineStrong = Color.FromArgb(0xCF, 0xCF, 0xCF);
+
+        // 兼容旧字段名
+        public static readonly Color NightDeep = Color.FromArgb(0x00, 0x00, 0x00);
+        public static readonly Color Night = Color.FromArgb(0x0A, 0x0A, 0x0A);
+        public static readonly Color NightSteel = Color.FromArgb(0x17, 0x17, 0x17);
+        public static readonly Color MoonSteel = Color.FromArgb(0x2A, 0x2A, 0x2A);
+        public static readonly Color Moonlight = Color.FromArgb(0x8A, 0x8A, 0x8A);
+        public static readonly Color Champagne = Signal;
+
+        public static readonly Color WindowBg = Paper;
+        public static readonly Color Card = Paper;
+        public static readonly Color CardTop = Paper;
+        public static readonly Color CardBottom = Paper;
+        public static readonly Color FrameBed = Paper;
+        public static readonly Color PanelWhite = Color.FromArgb(0xFA, 0xFA, 0xFA);
+        public static readonly Color GlassRaised = Color.FromArgb(0xF4, 0xF4, 0xF4);
+        public static readonly Color Border = LineStrong;
+        public static readonly Color BorderStrong = Color.FromArgb(0xA8, 0xA8, 0xA8);
+        public static readonly Color TextMain = Ink;
+        public static readonly Color TextMuted = Gray;
+        public static readonly Color MutedLight = Color.FromArgb(0x9A, 0x9A, 0x9A);
+        public static readonly Color DisabledText = Color.FromArgb(0xBB, 0xBB, 0xBB);
+        public static readonly Color Hover = Color.FromArgb(0xF3, 0xF3, 0xF3);
+        public static readonly Color Pressed = Color.FromArgb(0xEA, 0xEA, 0xEA);
+        public static readonly Color SecondaryBg = Paper;
+        public static readonly Color LogBg = Color.FromArgb(0xFC, 0xFC, 0xFC);
         public static readonly Color ListAlt = Color.FromArgb(0xFA, 0xFA, 0xFA);
-        public static readonly Color HairLine = Color.FromArgb(0xF0, 0xF0, 0xF0);
-        public static readonly Color WarnBg = Color.FromArgb(0xFF, 0xF4, 0xCE);
-        public static readonly Color WarnBorder = Color.FromArgb(0xF0, 0xD5, 0x8C);
-        public static readonly Color WarnFg = Color.FromArgb(0x8A, 0x61, 0x00);
+        public static readonly Color HairLine = Line;
+        public static readonly Color WarnBg = Color.FromArgb(0xFF, 0xF8, 0xF7);
+        public static readonly Color WarnBorder = Signal;
+        public static readonly Color WarnFg = Color.FromArgb(0x3A, 0x0A, 0x0A);
 
-        // ---------------- 强调色（系统强调色，兜底 #0067C0） ----------------
-        public static readonly Color Accent;
-        public static readonly Color AccentHover;
-        public static readonly Color AccentPressed;
-        public static readonly Color AccentSoft;
+        // ---------------- 强调色：信号红 ----------------
+        public static readonly Color Accent = Signal;
+        public static readonly Color AccentHover = Color.FromArgb(0xC4, 0x00, 0x00);
+        public static readonly Color AccentPressed = Color.FromArgb(0xA5, 0x00, 0x00);
+        public static readonly Color AccentSoft = Color.FromArgb(0xFC, 0xED, 0xED);
 
-        // 兼容旧字段名（主按钮改为系统强调色）
-        public static readonly Color Green;
-        public static readonly Color GreenHover;
-        public static readonly Color Red = Color.FromArgb(0xC4, 0x2B, 0x1C);
-        public static readonly Color Amber = Color.FromArgb(0x9D, 0x5D, 0x00);
-        public static readonly Color Success = Color.FromArgb(0x0F, 0x7B, 0x0F);
+        public static readonly Color Green = Ink;
+        public static readonly Color GreenHover = Color.FromArgb(0x2A, 0x2A, 0x2A);
+        public static readonly Color Red = Signal;
+        public static readonly Color Amber = Color.FromArgb(0x8A, 0x8A, 0x8A);
+        public static readonly Color Success = Ink;
 
-        // ---------------- 字体（Microsoft YaHei UI） ----------------
+        // ---------------- 字体 ----------------
         public static readonly string FamilyName;
         public static readonly Font Body;
         public static readonly Font BodyBold;
         public static readonly Font Small;
         public static readonly Font SmallBold;
+        public static readonly Font Micro;
         public static readonly Font Section;
         public static readonly Font Title;
         public static readonly Font Subtitle;
+        public static readonly Font Display;
+        public static readonly Font Huge;
         public static readonly Font Mono;
         public static readonly Font ButtonFont;
         public static readonly Font IconFont;
@@ -68,30 +89,24 @@ namespace PPTUOS
 
             Body = new Font(FamilyName, 9.5F, FontStyle.Regular, GraphicsUnit.Point);
             BodyBold = new Font(FamilyName, 9.5F, FontStyle.Bold, GraphicsUnit.Point);
-            Small = new Font(FamilyName, 8.5F, FontStyle.Regular, GraphicsUnit.Point);
-            SmallBold = new Font(FamilyName, 8.5F, FontStyle.Bold, GraphicsUnit.Point);
+            Small = new Font(FamilyName, 8.25F, FontStyle.Regular, GraphicsUnit.Point);
+            SmallBold = new Font(FamilyName, 8.25F, FontStyle.Bold, GraphicsUnit.Point);
+            Micro = new Font(FamilyName, 7.5F, FontStyle.Bold, GraphicsUnit.Point);
             Section = new Font(FamilyName, 10F, FontStyle.Bold, GraphicsUnit.Point);
-            Title = new Font(FamilyName, 15F, FontStyle.Bold, GraphicsUnit.Point);
+            Title = new Font(FamilyName, 19F, FontStyle.Bold, GraphicsUnit.Point);
             Subtitle = new Font(FamilyName, 9.5F, FontStyle.Regular, GraphicsUnit.Point);
+            Display = new Font(FamilyName, 25F, FontStyle.Bold, GraphicsUnit.Point);
+            Huge = new Font(FamilyName, 30F, FontStyle.Bold, GraphicsUnit.Point);
             ButtonFont = new Font(FamilyName, 9F, FontStyle.Regular, GraphicsUnit.Point);
 
             string mono = PickFamily(installed, "Consolas", "Courier New", "Segoe UI");
             if (string.IsNullOrEmpty(mono)) mono = FamilyName;
-            Mono = new Font(mono, 9F, FontStyle.Regular, GraphicsUnit.Point);
+            Mono = new Font(mono, 8.75F, FontStyle.Regular, GraphicsUnit.Point);
 
             IconFamily = PickFamily(installed, "Segoe MDL2 Assets", "Segoe Fluent Icons");
             IconFont = new Font(string.IsNullOrEmpty(IconFamily) ? FamilyName : IconFamily, 10F, FontStyle.Regular, GraphicsUnit.Point);
-
-            Color accent = ReadSystemAccent();
-            Accent = accent;
-            AccentHover = Blend(accent, Color.White, 0.16);
-            AccentPressed = Blend(accent, Color.Black, 0.16);
-            AccentSoft = Blend(accent, Color.White, 0.88);
-            Green = Accent;
-            GreenHover = AccentHover;
         }
 
-        // ---------------- 颜色工具 ----------------
         public static Color Blend(Color from, Color to, double amount)
         {
             if (amount < 0) amount = 0;
@@ -100,33 +115,6 @@ namespace PPTUOS
             int g = (int)Math.Round(from.G + (to.G - from.G) * amount);
             int b = (int)Math.Round(from.B + (to.B - from.B) * amount);
             return Color.FromArgb(r, g, b);
-        }
-
-        /// <summary>读取当前用户的系统强调色；读取失败时用 Fluent 默认蓝 #0067C0。</summary>
-        private static Color ReadSystemAccent()
-        {
-            Color fallback = Color.FromArgb(0x00, 0x67, 0xC0);
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM"))
-                {
-                    if (key != null)
-                    {
-                        object value = key.GetValue("ColorizationColor");
-                        if (value is int)
-                        {
-                            int argb = (int)value;
-                            int r = (argb >> 16) & 0xFF;
-                            int g = (argb >> 8) & 0xFF;
-                            int b = argb & 0xFF;
-                            int spread = Math.Abs(r - g) + Math.Abs(g - b) + Math.Abs(r - b);
-                            if (spread >= 24 && (r + g + b) > 60) return Color.FromArgb(255, r, g, b);
-                        }
-                    }
-                }
-            }
-            catch (Exception) { }
-            return fallback;
         }
 
         private static List<string> GetInstalledFamilies()
@@ -159,7 +147,6 @@ namespace PPTUOS
             return null;
         }
 
-        // ---------------- 常用控件字库图标（Segoe MDL2 Assets） ----------------
         public static class Glyph
         {
             public const string Add = "\uE710";
@@ -178,6 +165,7 @@ namespace PPTUOS
             public const string Open = "\uE8E5";
             public const string Check = "\uE73E";
             public const string Switch = "\uE8AB";
+            public const string Arrow = "\uE72A";
         }
 
         public static bool HasIconFont
@@ -185,7 +173,6 @@ namespace PPTUOS
             get { return !string.IsNullOrEmpty(IconFamily); }
         }
 
-        // ---------------- 控件工厂 ----------------
         public static GroupBox MakeGroup(string text)
         {
             FluentCard g = new FluentCard();
@@ -277,7 +264,6 @@ namespace PPTUOS
     /// <summary>简单的 Office 自动化能力探测（只查注册表，不做任何启动尝试）。</summary>
     internal static class OfficeDetector
     {
-        /// <summary>返回可用的自动化宿主名称；都不可用时返回 null。</summary>
         public static string Detect()
         {
             if (KeyExists("PowerPoint.Application")) return "PowerPoint";
@@ -292,7 +278,7 @@ namespace PPTUOS
         {
             try
             {
-                using (RegistryKey key = Registry.ClassesRoot.OpenSubKey(progId))
+                using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(progId))
                 {
                     return key != null;
                 }
